@@ -1,0 +1,167 @@
+# LicitaWeb / LicitaERP AI — Documento Base de Arquitetura e Engenharia
+
+> **Status:** Documento Vivo do Projeto  
+> **Última Atualização:** 28/11/2026 às 11:10 (Horário de Brasília)  
+> **Repositório Oficial:** [github.com/omardev3101/licitaweb.git](https://github.com/omardev3101/licitaweb.git)  
+> **Versão da Especificação:** 1.0.0
+
+---
+
+## 1. Visão Geral do Sistema
+
+O **LicitaWeb (LicitaERP AI)** é um sistema integrado de gestão empresarial (ERP) **Multi-Tenant / Multi-Empresa** concebido para transformar e automatizar todo o ciclo de vida das empresas licitantes em contratações públicas no Brasil (Lei Federal nº 14.133/2021 e correlatas).
+
+O sistema orquestra desde a captação inteligente no Portal Nacional de Contratações Públicas (PNCP) e portais estaduais/municipais, até a análise de risco de editais via Retrieval-Augmented Generation (RAG com `pgvector`), correspondência de itens com catálogo próprio, formação automática de preços com BDI customizável, aprovação humana (*Human-in-the-Loop*), emissão e assinatura digital com certificado A1 (.pfx), protocolo automatizado via RPA (Playwright) e acompanhamento contratual pós-arrematação.
+
+---
+
+## 2. Dados de Infraestrutura & Acesso à VPS
+
+Conforme estabelecido nas diretrizes de infraestrutura (`deploy.ps1` e `omar.md`), o ambiente de banco de dados, filas e armazenamento reside centralizado na VPS de alta performance, sem necessidade de Docker no ambiente local de desenvolvimento.
+
+### 2.1. Credenciais da VPS
+- **IP do Servidor:** `187.45.255.59`
+- **Usuário SSH:** `root`
+- **Senha SSH:** `Omar3101@`
+- **Diretório Remoto da Aplicação:** `/var/www/licitaweb`
+- **Plink / PuTTY Path:** `C:\Program Files\PuTTY\plink.exe`
+
+### 2.2. Topologia de Ambientes (DEV vs. PROD)
+- **Execução Local (Sem Docker Local):**
+  - O desenvolvedor conecta aos serviços da VPS via Túnel SSH seguro:
+    - **PostgreSQL 16 + pgvector:** `localhost:5432` (`erp_licitacoes_dev`)
+    - **Redis (BullMQ):** `localhost:6379`
+    - **MinIO / S3 Storage:** `localhost:9000`
+- **Ambiente de Produção (VPS Isolada):**
+  - Banco de produção isolado: `erp_licitacoes_prod`
+  - Serviços executando sob `systemd` / `PM2` ou containers nativos na VPS com Nginx como Reverse Proxy e SSL Let's Encrypt.
+
+---
+
+## 3. Diretrizes de Arquitetura & Regras de Negócio
+
+### 3.1. Isolamento Multi-Empresa (`x-empresa-id`)
+- Todas as requisições autenticadas devem carregar no cabeçalho HTTP:
+  ```http
+  x-empresa-id: <UUID-DA-EMPRESA>
+  ```
+- Todas as consultas, criações, atualizações e exclusões devem obrigatoriamente validar e filtrar o `empresa_id`, com exceção estrita das tabelas globais (`orgaos_publicos`, `fontes_captacao`).
+
+### 3.2. Soft Delete & Auditoria Completa (`audit_logs`)
+- **Nenhum registro principal é deletado fisicamente.** Todas as tabelas críticas possuem coluna `deleted_at TIMESTAMPTZ`.
+- Toda ação de escrita (INSERT, UPDATE, DELETE lógico) executada por usuários humanos ou por Agentes Autônomos de IA gera automaticamente um registro na tabela `audit_logs` contendo:
+  - `empresa_id`
+  - `usuario_id` ou `agente_ia_nome`
+  - `tabela_afetada` e `registro_id`
+  - `acao` (CRIACAO, EDICAO, SOFT_DELETE, PARECER_IA, PROTOCOLO_RPA, etc.)
+  - `dados_anteriores_json` e `dados_novos_json`
+  - `created_at` (audit trail imutável)
+
+### 3.3. Pipeline dos 4 Agentes Autônomos de IA
+O processamento é assíncrono, orientado a eventos via **BullMQ + Redis**, integrando Vercel AI SDK (`@ai-sdk/google` / Gemini) e automação de navegador (Playwright):
+
+1. **Agente Caçador (`cacador.agent.ts`):**
+   - Executa varreduras agendadas (Cron) na API pública do PNCP (`https://pncp.gov.br/api/consulta/v1/...`).
+   - Avalia regras cadastradas em `filtros_radar` (termos de inclusão, exclusão, UF, modalidades, faixa de valor e exclusividade ME/EPP).
+   - Realiza upsert dos órgãos públicos e editais qualificados, baixa anexos oficiais e submete o edital à fila do Jurista.
+
+2. **Agente Jurista (`jurista.agent.ts`):**
+   - Extrai texto e tabelas de editais, termos de referência e minutas contratuais.
+   - Gera embeddings (`vector(1536)`) e divide em chunks.
+   - Realiza busca por similaridade de cosseno (`<=>`) contra os atestados e certidões armazenados no `cofre_documental` da empresa.
+   - Emprega IA generativa estruturada (`generateObject` com Zod) para preencher `licitacao_analise_ia` (score de aderência 0-100, prazos, exigências de habilitação com citação exata de página/cláusula) e extrai a lista detalhada para `licitacao_itens`.
+
+3. **Agente Orçamentista (`orcamentista.agent.ts`):**
+   - Executa match semântico entre `licitacao_itens` e os produtos/serviços de `catalogo_itens`.
+   - Aplica a fórmula parametrizada de precificação pública:
+     $$\text{Preço de Venda} = \frac{\text{Custo Base} + \text{Frete Unitário}}{1 - \frac{\text{Impostos (\%)} + \text{Margem de Lucro (\%)}}{100}}$$
+   - Define o preço referencial e o lance mínimo de disputa, gerando a proposta rascunho em `propostas` com status `RASCUNHO_IA`.
+
+4. **Agente Auditor & RPA (`auditor-rpa.agent.ts`):**
+   - Gate estrito: **só executa após aprovação humana explícita** (`status_aprovacao = 'APROVADA'`).
+   - Verifica se todas as certidões do `cofre_documental` continuam válidas.
+   - Compila a proposta final em PDF idêntico ao modelo oficial via Playwright.
+   - Assina digitalmente o PDF utilizando o Certificado Digital A1 (`.pfx`) e calcula o hash criptográfico SHA-256.
+   - Envia e protocola a proposta no portal de compras (Comprasnet / Licitações-e / etc.), gravando comprovante, telas e protocolo na tabela `fila_envios_portal`.
+
+---
+
+## 4. Design System & Identidade Visual (Google Stitch / Enterprise SaaS)
+
+Baseado nas telas e especificações geradas via Stitch Google (`govprocure_intelligence/DESIGN.md` e telas aprovadas):
+
+### 4.1. Filosofia: "Clean Tactical Architecture"
+- Workspace de alto contraste para tomada de decisão rápida e auditável.
+- Shell executivo escuro na navegação (`#0F172A`) com comandos em azul royal (`#2563EB` / `#004AC6`).
+- Superfície de trabalho clara (`#F8FAFC` a `#FFFFFF`) com cartões com bordas sutis (`#E2E8F0`).
+- Cores semânticas rígidas:
+  - **Esmeralda (`#059669` / `#007D55`):** Valores monetários arrematados, margens saudáveis e propostas aprovadas.
+  - **Âmbar (`#D97706`):** Alertas de viabilidade, revisão de IA pendente e prazos médios.
+  - **Rosa/Rubi (`#E11D48` / `#BA1A1A`):** Documentos vencidos, certidões ausentes, alto risco e inabilitações.
+- **Tipografia:** `Plus Jakarta Sans` para títulos e métricas executivas, `Inter` para tabelas e texto corrente, e `JetBrains Mono` com `tabular-nums` para valores financeiros (BRL), CNPJ, processos e hashes SHA-256.
+
+### 4.2. Mapeamento das 6 Telas do Stitch
+1. **Empresas & Certificados Digitais A1:** Gestão de múltiplas filiais/empresas parceiras, upload seguro de certificados `.pfx` com data de expiração e conferência de vigência.
+2. **Cofre Documental & Atestados Técnicos:** Repositório de certidões CNDs (Federal, Estadual, Municipal, Trabalhista, FGTS), atestados de capacidade técnica e processamento semântico vetorial.
+3. **Catálogo de Produtos, Serviços & Custos:** Cadastro padronizado com códigos CATMAT/CATSER, custo de aquisição, cotação de fornecedores e margens mínimas parametrizadas.
+4. **Radar & Pipeline de Licitações (Kanban & Tabela):** Painel de oportunidades capturadas via PNCP, score de compatibilidade IA, filtros dinâmicos e controle de fases de funil.
+5. **Revisão & Precificação de Proposta Comercial:** Simulador de lances e formação de preço item a item, comparação de especificações técnicas edital x catálogo e aprovação *Human-in-the-Loop*.
+6. **Sala de Envios, Disputas & Gestão de Contratos:** Fila de submissão RPA, monitor de pregão em tempo real, guarda de comprovantes e controle de saldo/empenho pós-homologação.
+
+---
+
+## 5. Estrutura do Monorepo (100% TypeScript)
+
+```text
+licitaweb/
+├── documento.md                   # Documento vivo da base do projeto, etapas e changelog
+├── omar.md                        # Diretrizes e arquitetura original
+├── regras.md                      # Regras de negócio e design system
+├── deploy.ps1                     # Script de automação e deploy VPS / GitHub
+├── database/
+│   └── init.sql                   # DDL completo do PostgreSQL 16 + pgvector
+├── packages/
+│   └── shared/                    # Schemas Zod, tipos TypeScript e fórmulas financeiras (BDI/Margem)
+├── apps/
+│   ├── api/                       # Backend Fastify + TypeScript + Prisma + BullMQ
+│   │   ├── prisma/schema.prisma
+│   │   └── src/
+│   │       ├── config/            # Banco, Redis e MinIO
+│   │       ├── modules/           # Controllers e rotas com multi-tenant e audit_logs
+│   │       ├── queues/            # Filas BullMQ dos agentes
+│   │       ├── agents/            # Agentes: cacador, jurista, orcamentista, auditor-rpa
+│   │       └── server.ts
+│   └── web/                       # Frontend React 19 + Vite + Tailwind CSS + Lucide
+│       └── src/
+│           ├── components/        # Layout executivo Stitch, modais e tabelas reutilizáveis
+│           ├── pages/             # Telas do ERP alinhadas ao design do Stitch
+│           └── lib/               # Cliente HTTP com interceptor x-empresa-id
+```
+
+---
+
+## 6. Roteiro de Etapas de Desenvolvimento
+
+| Etapa | Descrição | Status |
+|---|---|---|
+| **Etapa 1** | **Fundação do Projeto & Documentação Mestra:** Criação do `documento.md`, configuração do Git, estruturação inicial do Monorepo TypeScript (`packages/shared`, `apps/api`, `apps/web`) e validação da infraestrutura. | **Concluído** |
+| **Etapa 2** | **Camada Compartilhada (`packages/shared`):** Definição dos contratos de dados Zod, interfaces TypeScript completas espelhando o `init.sql`, e biblioteca de cálculos matemáticos de precificação pública (custo, frete, impostos por dentro, margem líquida e BDI). | **Concluído** |
+| **Etapa 3** | **Backend Core & Multi-Tenant (`apps/api`):** Configuração do Fastify, Prisma ORM mapeando as 16 tabelas e 14 enums do PostgreSQL 16 + pgvector, middleware obrigatório `x-empresa-id` e interceptor global de `audit_logs` para conformidade legal. | **A Iniciar** |
+| **Etapa 4** | **Frontend Core & Design System Stitch (`apps/web`):** Estruturação do shell executivo dark/light (`#0F172A` / `#F8FAFC`), seletor de empresa ativa persistido, TanStack Query, componentes base (`CrudDataTable`, badges semânticos, modais de parecer IA) e rotas das 6 áreas de negócio. | **A Iniciar** |
+| **Etapa 5** | **Pipeline dos Agentes Assíncronos (BullMQ + IA):** Implementação dos 4 agentes (`cacador`, `jurista`, `orcamentista`, `auditor-rpa`) com integração à API do PNCP, busca vetorial no `pgvector`, geração com IA e automação Playwright. | **A Iniciar** |
+| **Etapa 6** | **Testes Integrados E2E & Validação de Negócio:** Simulação completa de ponta a ponta: captura de edital -> análise de aderência -> precificação e aprovação de margem -> geração de PDF assinado A1 -> simulação de protocolo. | **A Iniciar** |
+| **Etapa 7** | **Deploy Automatizado & CI/CD na VPS:** Publicação dos serviços na VPS (`187.45.255.59`), provisionamento de reverse proxy Nginx com SSL, migração DDL do banco e sincronização no GitHub. | **A Iniciar** |
+
+---
+
+## 7. Registro Histórico de Atualizações (Changelog com Data, Hora e Justificativa)
+
+Todas as alterações estruturais, criações de módulos, correções e deploys são cronologicamente documentadas nesta seção.
+
+| Data e Hora (BRT) | Ação Realizada | Justificativa Técnica / Negócio |
+|---|---|---|
+| **28/11/2026 11:10** | **Criação do `documento.md` (Base do Projeto):** Consolidação formal de `omar.md`, `regras.md`, `deploy.ps1`, `init.sql` e telas do Stitch Google. | Estabelecer a fonte única da verdade para todo o ciclo de vida do desenvolvimento do LicitaWeb, atendendo ao requisito explícito do usuário. |
+| **28/11/2026 11:15** | **Estruturação do Monorepo TypeScript & Pacote Shared:** Criação da estrutura de pastas `packages/shared`, `apps/api` e `apps/web`, com schemas Zod, tipos TypeScript de todas as tabelas e rotinas financeiras de formação de preços. | Padronizar contratos e cálculos entre backend e frontend, evitando divergências na formação de preços de licitações. |
+| **28/11/2026 11:20** | **Inicialização do Repositório Git Local e Remoto:** Configuração do `.gitignore` com proteção de arquivos sensíveis, inicialização do repositório Git e vinculação ao repositório remoto `https://github.com/omardev3101/licitaweb.git`. | Garantir rastreabilidade, controle de versão e permitir deploys contínuos automatizados. |
+
+*(Novos registros devem ser apensados ao final desta tabela a cada avanço no código).*

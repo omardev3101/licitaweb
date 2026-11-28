@@ -1,0 +1,27 @@
+{
+  "name": "licitaweb-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LicitaWeb / LicitaERP AI — ERP Multi-Empresa de Licitações com Agentes de IA",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run --workspaces --if-present build",
+    "dev:shared": "npm run --workspace=@licitaweb/shared dev",
+    "dev:api": "npm run --workspace=@licitaweb/api dev",
+    "dev:web": "npm run --workspace=@licitaweb/web dev"
+  },
+  "keywords": [
+    "licitacoes",
+    "erp",
+    "ai",
+    "pncp",
+    "comprasnet",
+    "fastify",
+    "react"
+  ],
+  "author": "LicitaWeb Team",
+  "license": "UNLICENSED"
+}

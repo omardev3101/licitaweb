@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"surface-variant":"#dae2fd","outline":"#737686","error-container":"#ffdad6","inverse-surface":"#283044","primary":"#004ac6","on-tertiary-fixed":"#002113","primary-fixed-dim":"#b4c5ff","surface":"#faf8ff","primary-container":"#2563eb","on-background":"#131b2e","on-error-container":"#93000a","tertiary-container":"#007d55","on-error":"#ffffff","secondary-fixed-dim":"#c3c0ff","inverse-on-surface":"#eef0ff","on-tertiary-fixed-variant":"#005236","inverse-primary":"#b4c5ff","on-secondary-fixed":"#0f0069","tertiary-fixed":"#6ffbbe","surface-dim":"#d2d9f4","surface-bright":"#faf8ff","tertiary-fixed-dim":"#4edea3","error":"#ba1a1a","on-tertiary":"#ffffff","on-primary-container":"#eeefff","secondary-container":"#645efb","surface-container":"#eaedff","surface-container-low":"#f2f3ff","on-tertiary-container":"#bdffdb","surface-tint":"#0053db","surface-container-high":"#e2e7ff","on-surface":"#131b2e","outline-variant":"#c3c6d7","background":"#faf8ff","on-primary-fixed-variant":"#003ea8","surface-container-lowest":"#ffffff","on-secondary-container":"#fffbff","primary-fixed":"#dbe1ff","secondary":"#4b41e1","on-primary-fixed":"#00174b","secondary-fixed":"#e2dfff","on-surface-variant":"#434655","tertiary":"#006242","on-secondary-fixed-variant":"#3323cc","surface-container-highest":"#dae2fd","on-primary":"#ffffff","on-secondary":"#ffffff"},borderRadius:{DEFAULT:"0.125rem",lg:"0.25rem",xl:"0.5rem",full:"0.75rem"},spacing:{"margin-compact":"1rem","gutter":"1rem","space-xs":"0.25rem","margin":"1.5rem","gutter-dense":"0.75rem","space-md":"0.75rem","space-sm":"0.5rem","space-xl":"1.5rem","space-lg":"1rem","space-2xl":"2rem"},fontFamily:{"body-sm":["Inter"],"code-citation":["JetBrains Mono"],"headline-lg":["Plus Jakarta Sans"],"label-sm":["Inter"],"body-md":["Inter"],"body-lg":["Inter"],"headline-sm":["Plus Jakarta Sans"],"label-lg":["Inter"],"headline-xl":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"label-md":["Inter"]},fontSize:{"body-sm":["12px",{lineHeight:"16px",fontWeight:"400"}],"code-citation":["11px",{lineHeight:"14px",letterSpacing:"-0.01em",fontWeight:"500"}],"headline-lg":["24px",{lineHeight:"32px",letterSpacing:"-0.015em",fontWeight:"700"}],"label-sm":["10px",{lineHeight:"12px",letterSpacing:"0.03em",fontWeight:"600"}],"body-md":["13px",{lineHeight:"18px",fontWeight:"400"}],"body-lg":["15px",{lineHeight:"22px",fontWeight:"400"}],"headline-sm":["15px",{lineHeight:"22px",letterSpacing:"-0.005em",fontWeight:"600"}],"label-lg":["12px",{lineHeight:"16px",letterSpacing:"0.01em",fontWeight:"600"}],"headline-xl":["30px",{lineHeight:"38px",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-md":["18px",{lineHeight:"26px",letterSpacing:"-0.01em",fontWeight:"600"}],"label-md":["11px",{lineHeight:"14px",letterSpacing:"0.02em",fontWeight:"500"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased min-h-screen"><aside class="fixed left-0 top-0 h-full w-72 bg-inverse-surface text-inverse-on-surface z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col"><div class="px-space-lg pt-space-lg pb-space-md"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><span class="material-symbols-outlined text-[20px]">gavel</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-inverse-on-surface leading-tight tracking-tight">GovProcure AI</span><span class="font-code-citation text-code-citation text-surface-variant/70">Enterprise Radar</span></div></div><div class="mt-space-md bg-surface-container/10 hover:bg-surface-container/20 transition-colors p-space-sm rounded-lg flex items-center justify-between cursor-pointer"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-6 h-6 rounded bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center flex-shrink-0">TG</div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-body-sm text-inverse-on-surface truncate">TechGov Brasil Ltda (Matriz)</span><span class="font-code-citation text-code-citation text-surface-variant/60 truncate">12.345.678/0001-90</span></div></div><span class="material-symbols-outlined text-surface-variant/70 text-[18px] ml-space-xs flex-shrink-0">unfold_more</span></div></div><nav class="px-space-md space-y-space-xs mt-space-sm" data-active-classes="bg-primary-container text-on-primary-container font-headline-sm"><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="radar-and-pipeline-de-licitacoes" href="#"><span class="font-label-lg text-label-lg">Radar &amp; Pipeline</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="editais-captados" href="#"><span class="font-label-lg text-label-lg">Editais Captados</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="ia-jurista-and-pareceres" href="#"><span class="font-label-lg text-label-lg">IA Jurista &amp; Pareceres</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="revisao-e-precificacao-de-proposta-comercial" href="#"><span class="font-label-lg text-label-lg">Gerador de Propostas</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="catalogo-de-produtos-servicos-and-custos" href="#"><span class="font-label-lg text-label-lg">Catálogo de Produtos &amp; Custos</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="disputa-and-lances-ao-vivo" href="#"><span class="font-label-lg text-label-lg">Disputa &amp; Lances ao Vivo</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="cofre-documental-and-atestados-tecnicos" href="#"><span class="font-label-lg text-label-lg">Acervo &amp; CNDs</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="configuracao-de-robos-cacadores" href="#"><span class="font-label-lg text-label-lg">Robôs Caçadores</span></a></nav></div><div class="p-space-md m-space-md rounded-lg bg-surface-container/10"><div class="flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-body-sm text-inverse-on-surface truncate">Dr. Roberto Mendes</span><span class="font-label-sm text-label-sm text-surface-variant/70 truncate">Diretor Jurídico</span></div></div><span class="material-symbols-outlined text-surface-variant/70 text-[18px] cursor-pointer hover:text-inverse-on-surface">logout</span></div><div class="mt-space-sm flex items-center justify-between"><span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-tertiary-container/30 text-tertiary-fixed-dim uppercase tracking-wider font-code-citation">Plano Enterprise</span><span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed-dim"></span></div></div></aside><div class="pl-72"><header class="fixed top-0 left-72 right-0 h-14 bg-surface-bright/90 backdrop-blur-xl z-40 flex items-center justify-between px-gutter shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex items-center gap-space-md w-full max-w-lg"><div class="flex items-center gap-space-sm w-full bg-surface-container-low px-space-md py-1.5 rounded-lg text-on-surface-variant"><span class="material-symbols-outlined text-[18px]">search</span><input class="bg-transparent border-0 outline-none w-full font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/60" placeholder="Buscar editais, números de processo, itens ou palavras-chave..." type="text"/><span class="font-code-citation text-code-citation bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">⌘K</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs text-on-surface-variant"><button class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">tune</span></button><button class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-colors relative"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-container"></span></button></div><div class="h-4 w-px bg-outline-variant/30"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-14 w-full bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Command Context Bar -->
+<div class="px-space-xl pt-space-xl pb-space-lg flex flex-col xl:flex-row xl:items-center xl:justify-between gap-space-lg bg-surface-bright">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-sm text-on-surface-variant font-label-sm text-label-sm">
+<span class="hover:text-primary cursor-pointer transition-colors">Início</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span class="hover:text-primary cursor-pointer transition-colors">Configurações Corporativas</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span class="text-on-surface font-headline-sm">Empresas Licitantes &amp; Certificados A1</span>
+</div>
+<div class="flex items-center gap-space-md mt-space-xs">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Empresas Licitantes &amp; Certificados A1</h1>
+<span class="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded-full bg-tertiary-container/15 text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+          Módulo Multi-Empresa Ativo
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">
+        Gestão de pessoas jurídicas (CNPJs), certificados digitais e-CNPJ A1 em nuvem (KMS ICP-Brasil) e regras autônomas de captação de editais via PNCP e portais públicos.
+      </p>
+</div>
+<!-- Top Operational Actions -->
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="inline-flex items-center gap-space-sm px-space-md py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-label-lg text-label-lg transition-all shadow-sm" id="btn-sync-icp">
+<span class="material-symbols-outlined text-[18px] text-primary">sync</span>
+<span>Testar Validade dos Certificados (API ICP)</span>
+</button>
+<button class="inline-flex items-center gap-space-sm px-space-lg py-2 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg transition-all shadow-md">
+<span class="material-symbols-outlined text-[18px]">add_business</span>
+<span>+ Nova Empresa (CNPJ)</span>
+</button>
+</div>
+</div>
+<!-- Content Workspace Canvas -->
+<div class="px-space-xl py-space-lg space-y-space-xl">
+<!-- Company Cards Grid (2 Columns) -->
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-space-lg">
+<!-- Card 1: TechGov Soluções em TI LTDA (Matriz) -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-lg flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-200">
+<div class="space-y-space-md">
+<!-- Header Card -->
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-12 h-12 rounded-xl bg-primary-container/10 flex items-center justify-center text-primary font-headline-md text-headline-md tracking-tight">
+                TG
+              </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm">
+<span class="font-headline-sm text-headline-sm text-on-surface">TechGov Soluções em TI LTDA</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-tertiary-container/10 text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                    Matriz Ativa
+                  </span>
+</div>
+<div class="flex items-center gap-space-xs mt-0.5">
+<span class="font-code-citation text-code-citation text-on-surface-variant">12.345.678/0001-99</span>
+<button class="text-on-surface-variant/70 hover:text-primary transition-colors" onclick="navigator.clipboard.writeText('12.345.678/0001-99')" title="Copiar CNPJ">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<span class="text-outline-variant font-code-citation">•</span>
+<span class="font-code-citation text-code-citation text-on-surface-variant">Inscrição Estadual: 114.938.201.110</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors" title="Mais opções">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Badges Profile & Legal Qualification -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary-fixed/40 text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]">verified</span>
+              EPP (LC nº 123/2006 - Desempate Ficto)
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm">
+              Simples Nacional
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+              CNAE: 62.09-1-00 (Suporte Técnico &amp; TI)
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-code-citation text-code-citation">
+              SICAF Nível VI Válido
+            </span>
+</div>
+<!-- Metrics Bento Grid -->
+<div class="grid grid-cols-3 gap-space-sm bg-surface-container-low p-space-md rounded-xl">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Editais Captados</span>
+<span class="font-headline-sm text-headline-sm text-on-surface mt-0.5">142</span>
+<span class="font-code-citation text-code-citation text-tertiary mt-0.5 flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[12px]">trending_up</span> +14 esta semana
+              </span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Propostas Ganhas</span>
+<span class="font-code-citation text-body-md font-semibold text-on-surface mt-0.5">R$ 3.840.000</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">18 certames homologados</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Taxa de Sucesso</span>
+<span class="font-headline-sm text-headline-sm text-primary mt-0.5">41,2%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">vs. 28% média geral</span>
+</div>
+</div>
+</div>
+<!-- Certificate Status Block -->
+<div class="mt-space-md bg-tertiary-container/10 p-space-md rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-9 h-9 rounded-lg bg-tertiary text-on-tertiary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">verified_user</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-lg text-label-lg text-tertiary">Certificado e-CNPJ A1 Ativo</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">• Válido até 18/11/2027</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant/80 mt-0.5">
+                Autoridade: Serasa Experian v10 • SHA-256: 4f89...e91a • Cofre KMS Ativo
+              </span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="inline-flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-md text-label-md transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-primary">key</span>
+<span>Atualizar .PFX</span>
+</button>
+<button class="p-1.5 rounded-lg bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors shadow-sm" title="Parâmetros de Criptografia">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Card 2: InfraNet Serviços Corporativos S.A. (Filial SP) -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-lg flex flex-col justify-between shadow-sm hover:shadow-md transition-all duration-200">
+<div class="space-y-space-md">
+<!-- Header Card -->
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-12 h-12 rounded-xl bg-inverse-surface/10 flex items-center justify-center text-inverse-surface font-headline-md text-headline-md tracking-tight">
+                IN
+              </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm">
+<span class="font-headline-sm text-headline-sm text-on-surface">InfraNet Serviços Corporativos S.A.</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+                    Filial Operacional (SP)
+                  </span>
+</div>
+<div class="flex items-center gap-space-xs mt-0.5">
+<span class="font-code-citation text-code-citation text-on-surface-variant">98.765.432/0001-10</span>
+<button class="text-on-surface-variant/70 hover:text-primary transition-colors" onclick="navigator.clipboard.writeText('98.765.432/0001-10')" title="Copiar CNPJ">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<span class="text-outline-variant font-code-citation">•</span>
+<span class="font-code-citation text-code-citation text-on-surface-variant">Inscrição Estadual: 204.551.980.001</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors" title="Mais opções">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Badges Profile & Legal Qualification -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 font-label-sm text-label-sm">
+              DEMAIS PORTES (Grande Porte / S.A.)
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+              Lucro Presumido
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+              CNAE: 61.90-6-01 (Telecom &amp; Redes)
+            </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-code-citation text-code-citation">
+              SICAF Nível IV Ativo
+            </span>
+</div>
+<!-- Metrics Bento Grid -->
+<div class="grid grid-cols-3 gap-space-sm bg-surface-container-low p-space-md rounded-xl">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Editais Captados</span>
+<span class="font-headline-sm text-headline-sm text-on-surface mt-0.5">89</span>
+<span class="font-code-citation text-code-citation text-tertiary mt-0.5 flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[12px]">trending_up</span> +6 esta semana
+              </span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Propostas Ganhas</span>
+<span class="font-code-citation text-body-md font-semibold text-on-surface mt-0.5">R$ 8.920.000</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">9 certames homologados</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Taxa de Sucesso</span>
+<span class="font-headline-sm text-headline-sm text-on-surface mt-0.5">32,5%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">disputas de alto valor</span>
+</div>
+</div>
+</div>
+<!-- Certificate Status Block (Warning Expiration State) -->
+<div class="mt-space-md bg-amber-500/10 p-space-md rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-9 h-9 rounded-lg bg-amber-600 text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">warning</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-lg text-label-lg text-amber-900">Certificado A1 Vence em 12 dias</span>
+<span class="font-label-sm text-label-sm text-amber-800 font-semibold">• 08/03/2026</span>
+</div>
+<span class="font-code-citation text-code-citation text-amber-900/80 mt-0.5">
+                Certisign Múltipla • Ação Requerida: Atualizar .PFX antes da expiração dos robôs
+              </span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="inline-flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-on-primary font-label-md text-label-md transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[16px]">upload_file</span>
+<span>Atualizar .PFX</span>
+</button>
+<button class="inline-flex items-center gap-1 px-space-sm py-1.5 rounded-lg bg-surface-container-lowest text-amber-900 hover:bg-surface-container font-label-md text-label-md transition-colors shadow-sm" title="Notificar Representante">
+<span class="material-symbols-outlined text-[16px]">mail</span>
+<span>Notificar Sócio</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Middle Section: Rules Header & Agent Caçador Stats -->
+<div class="flex flex-col space-y-space-md">
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-xl bg-secondary-container/10 flex items-center justify-center text-secondary-container">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm">
+<h2 class="font-headline-md text-headline-md text-on-surface">Regras Ativas do Agente Caçador de Editais</h2>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed/40 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                6 Regras em Execução Contínua
+              </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+              Varredura algorítmica sincronizada com PNCP, Compras.gov.br, BEC/SP, BLL Compras e Diários Oficiais estaduais.
+            </p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="relative w-64">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-on-surface-variant/60 text-[18px]">filter_list</span>
+<input class="w-full pl-9 pr-3 py-1.5 rounded-lg bg-surface-container-lowest text-body-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:bg-surface-container-low transition-all shadow-sm" placeholder="Filtrar regras ou palavras..." type="text"/>
+</div>
+<button class="inline-flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-md text-label-md transition-all shadow-sm">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+<span>+ Nova Regra de Captação</span>
+</button>
+</div>
+</div>
+<!-- Data Table Card Container -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left font-body-sm text-body-sm">
+<thead class="bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+<tr>
+<th class="py-3 px-space-md">Nome da Regra &amp; Empresa</th>
+<th class="py-3 px-space-md">Palavras-Chave (Inclusão)</th>
+<th class="py-3 px-space-md">Exclusões de Risco</th>
+<th class="py-3 px-space-md">UFs Alvo</th>
+<th class="py-3 px-space-md">Faixa Estimada</th>
+<th class="py-3 px-space-md text-center">Status</th>
+<th class="py-3 px-space-md text-right">Ações</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container-high/40">
+<!-- Rule 1 -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-semibold">Infraestrutura de Servidores &amp; Datacenter</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-primary">TechGov Soluções (Matriz)</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant/70 mt-1">ID: RGR-2024-001</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      servidor 2u
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      storage all-flash
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      nobreak modular
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      chassi blade
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> locação mensal
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> leilão
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> recondicionado
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-wrap gap-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">SP</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">RJ</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">MG</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">DF</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<span class="font-code-citation text-code-citation font-semibold text-on-surface whitespace-nowrap">
+                    R$ 200k — R$ 3.5M
+                  </span>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Lote ou Global</div>
+</td>
+<td class="py-space-md px-space-md align-top text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tertiary"></div>
+</label>
+<span class="block font-label-sm text-label-sm text-tertiary font-medium mt-0.5">Ativo</span>
+</td>
+<td class="py-space-md px-space-md align-top text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Executar Caçada Agora">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Editar Regra">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1 hover:text-on-surface hover:bg-surface-container rounded transition-colors" title="Duplicar">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Rule 2 -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-semibold">Conectividade &amp; Redes Corporativas</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="w-2 h-2 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">InfraNet S.A. (Filial SP)</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant/70 mt-1">ID: RGR-2024-002</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      switch gerenciavel
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      fibra optica
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      firewall utm
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      wifi 6
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> cabo coaxial
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> usado
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> sucata
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-wrap gap-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">SP</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">PR</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">SC</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">RS</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<span class="font-code-citation text-code-citation font-semibold text-on-surface whitespace-nowrap">
+                    R$ 100k — R$ 1.8M
+                  </span>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Pregão Eletrônico</div>
+</td>
+<td class="py-space-md px-space-md align-top text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tertiary"></div>
+</label>
+<span class="block font-label-sm text-label-sm text-tertiary font-medium mt-0.5">Ativo</span>
+</td>
+<td class="py-space-md px-space-md align-top text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Executar Caçada Agora">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Editar Regra">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1 hover:text-on-surface hover:bg-surface-container rounded transition-colors" title="Duplicar">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Rule 3 -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-semibold">Licenciamento Microsoft Cloud &amp; Segurança</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-label-sm text-label-sm text-primary">TechGov Soluções (Matriz)</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant/70 mt-1">ID: RGR-2024-003</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      microsoft 365
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      azure governamental
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      intune
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      defender e5
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> caixa fechada
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> oem
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> varejo
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<span class="px-2 py-0.5 rounded bg-secondary-fixed/30 text-on-secondary-fixed-variant font-code-citation text-code-citation font-medium">
+                    Nacional / Todas UFs
+                  </span>
+</td>
+<td class="py-space-md px-space-md align-top">
+<span class="font-code-citation text-code-citation font-semibold text-on-surface whitespace-nowrap">
+                    R$ 80k — R$ 950k
+                  </span>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Ata de Registro de Preço</div>
+</td>
+<td class="py-space-md px-space-md align-top text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tertiary"></div>
+</label>
+<span class="block font-label-sm text-label-sm text-tertiary font-medium mt-0.5">Ativo</span>
+</td>
+<td class="py-space-md px-space-md align-top text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Executar Caçada Agora">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Editar Regra">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1 hover:text-on-surface hover:bg-surface-container rounded transition-colors" title="Duplicar">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Rule 4 -->
+<tr class="hover:bg-surface-container-low/40 transition-colors">
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-semibold">Sustentação NOC e Suporte Técnico 24x7</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="w-2 h-2 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">InfraNet S.A. (Filial SP)</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant/70 mt-1">ID: RGR-2024-004</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      suporte tecnico
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      noc 24x7
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      gestao de tic
+                    </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-primary-fixed/30 text-on-primary-fixed-variant font-code-citation text-code-citation">
+                      sla ti
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top max-w-xs">
+<div class="flex flex-wrap gap-1">
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> mão de obra exclusiva
+                    </span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-error-container/40 text-on-error-container font-code-citation text-code-citation">
+<span class="material-symbols-outlined text-[10px]">close</span> dedicação exclusiva
+                    </span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<div class="flex flex-wrap gap-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">SP</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">DF</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-code-citation text-code-citation text-on-surface">RJ</span>
+</div>
+</td>
+<td class="py-space-md px-space-md align-top">
+<span class="font-code-citation text-code-citation font-semibold text-on-surface whitespace-nowrap">
+                    R$ 300k — R$ 5.0M
+                  </span>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Serviço Continuado</div>
+</td>
+<td class="py-space-md px-space-md align-top text-center">
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tertiary"></div>
+</label>
+<span class="block font-label-sm text-label-sm text-tertiary font-medium mt-0.5">Ativo</span>
+</td>
+<td class="py-space-md px-space-md align-top text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1 text-on-surface-variant">
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Executar Caçada Agora">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<button class="p-1 hover:text-primary hover:bg-surface-container rounded transition-colors" title="Editar Regra">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1 hover:text-on-surface hover:bg-surface-container rounded transition-colors" title="Duplicar">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer / Telemetry -->
+<div class="px-space-md py-space-sm bg-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm text-on-surface-variant font-label-sm text-label-sm">
+<div class="flex items-center gap-space-md">
+<span>Mostrando 4 de 6 regras cadastradas</span>
+<span class="text-outline-variant">•</span>
+<span class="flex items-center gap-1 text-tertiary font-medium">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+              Última varredura completa às 14:32 (Há 6 min)
+            </span>
+</div>
+<div class="flex items-center gap-space-xs font-code-citation text-code-citation">
+<span class="text-on-surface font-semibold">1.482</span> editais processados nas últimas 24h
+          </div>
+</div>
+</div>
+</div>
+<!-- Security, Compliance & KMS HSM Vault Strip -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-start md:items-center gap-space-md">
+<div class="w-8 h-8 rounded-lg bg-surface-container-highest flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[20px]">enhanced_encryption</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm">
+<span class="font-headline-sm text-body-md text-on-surface font-semibold">Cofre de Assinatura Digital ICP-Brasil (Cloud HSM / AWS KMS)</span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-tertiary-container/20 text-tertiary font-code-citation text-[10px]">
+              FIPS 140-2 Level 3
+            </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Os certificados digitais .PFX e respectivas chaves privadas são blindados em módulos HSM certificados. Nenhuma chave trafega em texto puro. Assinaturas de propostas em lote ocorrem de forma isolada e auditada.
+          </p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<a class="inline-flex items-center gap-1.5 text-primary hover:text-on-primary-fixed-variant font-label-lg text-label-lg transition-colors" href="#">
+<span class="material-symbols-outlined text-[16px]">history_edu</span>
+<span>Auditoria de Usos &amp; Logs de Assinatura</span>
+</a>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Micro-interaction for the certificate testing button
+  document.getElementById('btn-sync-icp')?.addEventListener('click', function() {
+    const icon = this.querySelector('.material-symbols-outlined');
+    const label = this.querySelector('span:last-child');
+    if (!icon || !label) return;
+
+    const originalText = label.innerText;
+    icon.classList.add('animate-spin');
+    label.innerText = 'Consultando ACs ICP-Brasil...';
+
+    setTimeout(() => {
+      icon.classList.remove('animate-spin');
+      label.innerText = 'Validação Concluída (2 CNPJs OK)';
+      setTimeout(() => {
+        label.innerText = originalText;
+      }, 3000);
+    }, 1400);
+  });
+</script></main></div></body></html>

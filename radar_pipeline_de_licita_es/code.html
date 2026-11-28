@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"on-error-container":"#93000a","surface-variant":"#dae2fd","primary-container":"#2563eb","surface-container-highest":"#dae2fd","surface-container-high":"#e2e7ff","on-surface-variant":"#434655","inverse-surface":"#283044","tertiary-fixed-dim":"#4edea3","surface-container-lowest":"#ffffff","background":"#faf8ff","on-tertiary-fixed":"#002113","on-secondary-fixed":"#0f0069","inverse-primary":"#b4c5ff","on-background":"#131b2e","secondary-container":"#645efb","surface-tint":"#0053db","tertiary-container":"#007d55","on-primary":"#ffffff","inverse-on-surface":"#eef0ff","on-secondary":"#ffffff","on-secondary-container":"#fffbff","surface-bright":"#faf8ff","surface-dim":"#d2d9f4","outline-variant":"#c3c6d7","on-tertiary-container":"#bdffdb","on-secondary-fixed-variant":"#3323cc","outline":"#737686","on-tertiary":"#ffffff","surface":"#faf8ff","surface-container":"#eaedff","primary-fixed":"#dbe1ff","primary-fixed-dim":"#b4c5ff","secondary":"#4b41e1","surface-container-low":"#f2f3ff","on-primary-fixed-variant":"#003ea8","on-primary-fixed":"#00174b","secondary-fixed-dim":"#c3c0ff","on-surface":"#131b2e","secondary-fixed":"#e2dfff","primary":"#004ac6","tertiary-fixed":"#6ffbbe","tertiary":"#006242","error-container":"#ffdad6","on-primary-container":"#eeefff","error":"#ba1a1a","on-tertiary-fixed-variant":"#005236","on-error":"#ffffff"},borderRadius:{DEFAULT:"0.125rem",lg:"0.25rem",xl:"0.5rem",full:"0.75rem"},spacing:{"space-2xl":"2rem","space-xl":"1.5rem",margin:"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","space-md":"0.75rem","space-lg":"1rem","margin-compact":"1rem","gutter-dense":"0.75rem",gutter:"1rem"},fontFamily:{"headline-xl":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"body-lg":["Inter"],"label-lg":["Inter"],"headline-sm":["Plus Jakarta Sans"],"body-sm":["Inter"],"label-sm":["Inter"],"headline-md":["Plus Jakarta Sans"],"body-md":["Inter"],"label-md":["Inter"],"code-citation":["JetBrains Mono"]},fontSize:{"headline-xl":["30px",{lineHeight:"38px",letterSpacing:"-0.02em",fontWeight:"700"}],"headline-lg":["24px",{lineHeight:"32px",letterSpacing:"-0.015em",fontWeight:"700"}],"body-lg":["15px",{lineHeight:"22px",fontWeight:"400"}],"label-lg":["12px",{lineHeight:"16px",letterSpacing:"0.01em",fontWeight:"600"}],"headline-sm":["15px",{lineHeight:"22px",letterSpacing:"-0.005em",fontWeight:"600"}],"body-sm":["12px",{lineHeight:"16px",fontWeight:"400"}],"label-sm":["10px",{lineHeight:"12px",letterSpacing:"0.03em",fontWeight:"600"}],"headline-md":["18px",{lineHeight:"26px",letterSpacing:"-0.01em",fontWeight:"600"}],"body-md":["13px",{lineHeight:"18px",fontWeight:"400"}],"label-md":["11px",{lineHeight:"14px",letterSpacing:"0.02em",fontWeight:"500"}],"code-citation":["11px",{lineHeight:"14px",letterSpacing:"-0.01em",fontWeight:"500"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased min-h-screen"><aside class="fixed left-0 top-0 h-full w-72 bg-inverse-surface text-inverse-on-surface z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col"><div class="px-space-lg pt-space-lg pb-space-md"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><span class="material-symbols-outlined text-[20px]">gavel</span></div><div class="flex flex-col"><span class="font-headline-sm text-headline-sm text-inverse-on-surface leading-tight tracking-tight">GovProcure AI</span><span class="font-code-citation text-code-citation text-surface-variant/70">Enterprise Radar</span></div></div><div class="mt-space-md bg-surface-container/10 hover:bg-surface-container/20 transition-colors p-space-sm rounded-lg flex items-center justify-between cursor-pointer"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-6 h-6 rounded bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center flex-shrink-0">TG</div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-body-sm text-inverse-on-surface truncate">TechGov Brasil Ltda (Matriz)</span><span class="font-code-citation text-code-citation text-surface-variant/60 truncate">12.345.678/0001-90</span></div></div><span class="material-symbols-outlined text-surface-variant/70 text-[18px] ml-space-xs flex-shrink-0">unfold_more</span></div></div><nav class="px-space-md space-y-space-xs mt-space-sm" data-active-classes="bg-primary-container text-on-primary-container font-headline-sm"><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="radar-and-pipeline" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">view_kanban</span><span class="font-label-lg text-label-lg">Radar &amp; Pipeline</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="editais-captados" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">library_books</span><span class="font-label-lg text-label-lg">Editais Captados</span></div><span class="bg-tertiary-container text-on-tertiary-container font-code-citation text-code-citation px-space-xs py-0.5 rounded">42</span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="ia-jurista-and-pareceres" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">smart_toy</span><span class="font-label-lg text-label-lg">IA Jurista &amp; Pareceres</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="gerador-de-propostas" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">edit_document</span><span class="font-label-lg text-label-lg">Gerador de Propostas</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="disputa-and-lances-ao-vivo" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">timer</span><span class="font-label-lg text-label-lg">Disputa &amp; Lances ao Vivo</span></div><span class="w-2 h-2 rounded-full bg-error animate-pulse"></span></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="acervo-de-documentos-and-cnds" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">verified</span><span class="font-label-lg text-label-lg">Acervo &amp; CNDs</span></div></a><a class="flex items-center justify-between px-space-md py-space-sm rounded-lg text-surface-variant hover:bg-surface-container/15 hover:text-inverse-on-surface transition-colors" data-path="configuracao-de-robos-cacadores" href="#"><div class="flex items-center gap-space-md"><span class="material-symbols-outlined text-[18px]">robot</span><span class="font-label-lg text-label-lg">Robôs Caçadores</span></div></a></nav></div><div class="p-space-md m-space-md rounded-lg bg-surface-container/10"><div class="flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-body-sm text-inverse-on-surface truncate">Dr. Roberto Mendes</span><span class="font-label-sm text-label-sm text-surface-variant/70 truncate">Diretor Jurídico</span></div></div><span class="material-symbols-outlined text-surface-variant/70 text-[18px] cursor-pointer hover:text-inverse-on-surface">logout</span></div><div class="mt-space-sm flex items-center justify-between"><span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-tertiary-container/30 text-tertiary-fixed-dim uppercase tracking-wider font-code-citation">Plano Enterprise</span><span class="w-1.5 h-1.5 rounded-full bg-tertiary-fixed-dim"></span></div></div></aside><div class="pl-72"><header class="fixed top-0 left-72 right-0 h-14 bg-surface-bright/90 backdrop-blur-xl z-40 flex items-center justify-between px-gutter shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex items-center gap-space-md w-full max-w-lg"><div class="flex items-center gap-space-sm w-full bg-surface-container-low px-space-md py-1.5 rounded-lg text-on-surface-variant"><span class="material-symbols-outlined text-[18px]">search</span><input class="bg-transparent border-0 outline-none w-full font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/60" placeholder="Buscar editais, números de processo, itens ou palavras-chave..." type="text"/><span class="font-code-citation text-code-citation bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">⌘K</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs text-on-surface-variant"><button class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">tune</span></button><button class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-surface-container-high hover:text-on-surface transition-colors relative"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-container"></span></button></div><div class="h-4 w-px bg-outline-variant/30"></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-14 w-full bg-surface min-h-screen"><div class="flex flex-col w-full text-on-surface">
+<!-- Top Context Header -->
+<div class="px-gutter pt-space-lg pb-space-md bg-surface-container-lowest shadow-sm">
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-space-md">
+<!-- Title & Live Meta -->
+<div class="flex items-start gap-space-md">
+<div class="w-10 h-10 rounded-xl bg-primary-container text-on-primary flex items-center justify-center flex-shrink-0 shadow-md">
+<span class="material-symbols-outlined text-[24px]">radar</span>
+</div>
+<div>
+<div class="flex items-center gap-space-sm">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Radar &amp; Pipeline de Licitações</h1>
+<span class="inline-flex items-center gap-1.5 px-space-sm py-0.5 rounded-full bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+              Live Sync
+            </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mt-0.5">
+            Monitoramento contínuo em 42 portais oficiais (PNCP, Comprasnet, BEC, Licitações-e)
+          </p>
+</div>
+</div>
+<!-- Action Group -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<!-- Quick Search -->
+<div class="relative flex items-center min-w-[260px] bg-surface-container-low px-space-md py-1.5 rounded-lg text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px] text-outline">search</span>
+<input class="bg-transparent border-0 outline-none w-full ml-space-xs font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/60" placeholder="Buscar por nº edital, órgão..." type="text"/>
+<span class="font-code-citation text-code-citation bg-surface-container px-1 py-0.5 rounded text-on-surface-variant ml-space-xs">⌘K</span>
+</div>
+<!-- UF Filter Dropdown -->
+<div class="flex items-center gap-space-xs px-space-md py-1.5 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[18px] text-outline">map</span>
+<span class="font-label-md text-label-md text-on-surface">UF: Todos (SP, RJ, MG)</span>
+<span class="w-5 h-5 rounded-full bg-primary-container text-on-primary font-code-citation text-[10px] flex items-center justify-center font-semibold">3</span>
+<span class="material-symbols-outlined text-[16px] text-outline">expand_more</span>
+</div>
+<!-- Primary Pulse Action -->
+<button class="flex items-center gap-space-sm bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg px-space-md py-2 rounded-lg shadow-sm transition-all duration-200" id="triggerHunterBtn">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-surface-container-lowest opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-surface-container-lowest"></span>
+</span>
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+<span>+ Rodar Agente Caçador</span>
+</button>
+</div>
+</div>
+<!-- Live Executive Metrics Strip -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-space-sm mt-space-md pt-space-md bg-surface-container-low/70 px-space-md py-space-sm rounded-lg">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">dataset</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Oportunidades Ativas</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">30 Editais</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[20px]">account_balance_wallet</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Pipeline Sob Custódia</span>
+<span class="font-code-citation text-[14px] text-on-surface font-bold">R$ 8.420.000,00</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[20px]">verified</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Taxa Média de Match</span>
+<div class="flex items-center gap-1">
+<span class="font-headline-sm text-headline-sm text-tertiary font-bold">91%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">(Fit Aderente)</span>
+</div>
+</div>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">schedule</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Última Varredura</span>
+<span class="font-code-citation text-code-citation text-on-surface">Hoje às 11:42</span>
+</div>
+</div>
+<span class="font-code-citation text-[10px] bg-tertiary-container/30 text-tertiary-fixed-dim px-1.5 py-0.5 rounded font-medium">99.8% Uptime</span>
+</div>
+</div>
+</div>
+<!-- Workspace Shell: Multi-Column Kanban + Slide-Over Drawer Container -->
+<div class="relative w-full flex overflow-hidden min-h-[calc(100vh-140px)] bg-surface">
+<!-- Horizontal Kanban Columns Area -->
+<div class="flex-1 overflow-x-auto p-gutter transition-all duration-300" id="kanbanArea">
+<div class="flex items-start gap-gutter min-w-[1480px] pb-space-2xl">
+<!-- Column 1: Captados (Radar) -->
+<div class="w-[320px] flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl p-space-sm shadow-sm">
+<div class="flex items-center justify-between px-space-xs py-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-outline-variant"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Captados (Radar)</span>
+<span class="font-code-citation text-code-citation bg-surface-container px-space-xs py-0.5 rounded text-on-surface font-semibold">12</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant">R$ 2.14M</span>
+</div>
+<div class="h-1 w-full bg-outline-variant/40 rounded-full mb-space-sm"></div>
+<!-- Cards Stack -->
+<div class="flex flex-col gap-space-sm overflow-y-auto max-h-[calc(100vh-270px)] pr-0.5">
+<!-- Card 1.1 -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">PE nº 104/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-container/15 px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 96% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">account_balance</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">TJSP - Tribunal de Justiça</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Fornecimento de estações de trabalho de alto desempenho e monitores duplos para cartórios digitais.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 1.250.000,00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Disp: 30/03</span>
+</div>
+</div>
+<!-- Card 1.2 -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">Disp. nº 45/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-container/15 px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 88% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">local_hospital</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Hospital das Clínicas FMUSP</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Licenças de software de governança de dados clínicos e garantia de suporte 24x7 Nível 3.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 180.000,00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Disp: 02/04</span>
+</div>
+</div>
+<!-- Card 1.3 -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">PE nº 088/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-on-surface-variant font-bold bg-surface-container-high px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 79% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">apartment</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Câmara Municipal de Campinas</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Solução de segurança endpoint unificada (EDR) com SOC gerenciado.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 710.000,00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Disp: 05/04</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Column 2: Analisando (IA Jurista) -->
+<div class="w-[320px] flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl p-space-sm shadow-sm">
+<div class="flex items-center justify-between px-space-xs py-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary-container animate-pulse"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Analisando (IA)</span>
+<span class="font-code-citation text-code-citation bg-surface-container px-space-xs py-0.5 rounded text-on-surface font-semibold">4</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant">R$ 1.95M</span>
+</div>
+<div class="h-1 w-full bg-secondary/30 rounded-full mb-space-sm"></div>
+<!-- Cards Stack -->
+<div class="flex flex-col gap-space-sm overflow-y-auto max-h-[calc(100vh-270px)] pr-0.5">
+<!-- Card 2.1 (Processing) -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">PE nº 019/2026</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[14px] animate-spin">sync</span> TR • 62%
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">security</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Polícia Civil do Estado de SP</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Infraestrutura de CFTV forense com inteligência biométrica facial em nuvem governamental.
+              </p>
+<div class="mt-2 w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-secondary h-full rounded-full w-[62%] transition-all"></div>
+</div>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 1.950.000,00</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Extraindo Cláusulas</span>
+</div>
+</div>
+<!-- Card 2.2 -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">Pregão nº 41/2026</span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[14px] animate-spin">sync</span> Habilitação
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">local_gas_station</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Sabesp S/A</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Sistemas de telemetria remota para monitoramento de estações elevatórias de esgoto.
+              </p>
+<div class="mt-2 w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-secondary h-full rounded-full w-[85%] transition-all"></div>
+</div>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 640.000,00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Disp: 01/04</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Column 3: Parecer Pronto (ACTIVE COLUMN) -->
+<div class="w-[330px] flex-shrink-0 flex flex-col bg-surface-container-high/60 rounded-xl p-space-sm shadow-sm ring-2 ring-primary/20">
+<div class="flex items-center justify-between px-space-xs py-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<span class="font-headline-sm text-headline-sm text-primary font-bold">Parecer Pronto</span>
+<span class="font-code-citation text-code-citation bg-primary-container text-on-primary px-space-xs py-0.5 rounded font-bold">6</span>
+</div>
+<span class="font-code-citation text-code-citation text-primary font-semibold">R$ 2.85M</span>
+</div>
+<div class="h-1.5 w-full bg-primary-container rounded-full mb-space-sm"></div>
+<!-- Cards Stack -->
+<div class="flex flex-col gap-space-sm overflow-y-auto max-h-[calc(100vh-270px)] pr-0.5">
+<!-- ACTIVE CARD: PREGÃO 90014/2026 (Selected with open drawer) -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-md ring-2 ring-primary-container bg-surface-container-high/30 transition-all cursor-pointer relative overflow-hidden" id="activeTenderCard">
+<div class="absolute top-0 right-0 w-16 h-16 pointer-events-none overflow-hidden">
+<div class="absolute transform rotate-45 bg-primary text-on-primary font-code-citation text-[9px] py-0.5 right-[-35px] top-[14px] w-[110px] text-center font-bold">
+                  ABERTO
+                </div>
+</div>
+<div class="flex items-center gap-space-xs mb-1.5">
+<span class="font-code-citation text-label-sm font-bold text-primary-container px-2 py-0.5 rounded bg-primary-fixed">Pregão nº 90014/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-container/20 px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 94% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface mb-1">
+<span class="material-symbols-outlined text-[16px] text-primary">location_city</span>
+<span class="font-headline-sm text-body-sm font-bold text-on-surface truncate">Pref. São Bernardo do Campo - SP</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Aquisição de servidores rack e switches gerenciáveis L3 para expansão da infraestrutura de datacenter municipal.
+              </p>
+<div class="flex flex-wrap items-center gap-1.5 mt-2 font-label-sm text-label-sm text-on-surface-variant">
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface">Portal: Compras.gov.br</span>
+<span class="px-1.5 py-0.5 rounded bg-error-container/30 text-error font-medium">Disputa: 28/03 às 09:00</span>
+</div>
+<div class="flex items-center justify-between mt-3 pt-2 bg-surface-container-high/40 -mx-space-md -mb-space-md px-space-md py-2 rounded-b-lg">
+<div class="flex flex-col">
+<span class="font-label-sm text-[10px] text-on-surface-variant uppercase">Valor Estimado</span>
+<span class="font-code-citation text-headline-sm font-bold text-on-surface">R$ 485.000,00</span>
+</div>
+<button class="inline-flex items-center gap-1 font-label-sm text-label-sm text-primary-container font-semibold hover:text-primary transition-colors">
+<span>Ver Parecer</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Card 3.2 -->
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">Concorr. nº 12/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-container/15 px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 91% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">subway</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Metrô de São Paulo (Companhia)</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Modernização de switches de núcleo de alta resiliência e rede cabeada industrial das Linhas 1 e 3.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 3.400.000,00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Disp: 08/04</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Column 4: Proposta Gerada (Revisar) -->
+<div class="w-[320px] flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl p-space-sm shadow-sm">
+<div class="flex items-center justify-between px-space-xs py-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Proposta Gerada</span>
+<span class="font-code-citation text-code-citation bg-surface-container px-space-xs py-0.5 rounded text-on-surface font-semibold">3</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant">R$ 890K</span>
+</div>
+<div class="h-1 w-full bg-secondary rounded-full mb-space-sm"></div>
+<!-- Cards Stack -->
+<div class="flex flex-col gap-space-sm overflow-y-auto max-h-[calc(100vh-270px)] pr-0.5">
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-primary px-1.5 py-0.5 rounded bg-primary-fixed/40">PE nº 052/2026</span>
+<span class="inline-flex items-center gap-0.5 font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-container/15 px-1.5 py-0.5 rounded">
+<span class="material-symbols-outlined text-[13px]">auto_awesome</span> 98% FIT
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">school</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">Unicamp - Reitoria</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Armazenamento SAN All-Flash e solução de backup imutável anti-ransomware para data centers.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 890.000,00</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Proposta Pronta</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Column 5: Protocolado / Disputa -->
+<div class="w-[320px] flex-shrink-0 flex flex-col bg-surface-container-low rounded-xl p-space-sm shadow-sm">
+<div class="flex items-center justify-between px-space-xs py-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Protocolado / Disputa</span>
+<span class="font-code-citation text-code-citation bg-surface-container px-space-xs py-0.5 rounded text-on-surface font-semibold">5</span>
+</div>
+<span class="font-code-citation text-code-citation text-on-surface-variant">R$ 1.25M</span>
+</div>
+<div class="h-1 w-full bg-tertiary rounded-full mb-space-sm"></div>
+<!-- Cards Stack -->
+<div class="flex flex-col gap-space-sm overflow-y-auto max-h-[calc(100vh-270px)] pr-0.5">
+<div class="group bg-surface-container-lowest rounded-lg p-space-md shadow-sm hover:shadow-md transition-all cursor-pointer">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-code-citation text-label-sm font-semibold text-tertiary px-1.5 py-0.5 rounded bg-tertiary-container/30">Lances ao Vivo</span>
+<span class="flex items-center gap-1 font-label-sm text-label-sm text-error font-semibold animate-pulse">
+<span class="w-2 h-2 rounded-full bg-error"></span> Sala Aberta
+                </span>
+</div>
+<div class="flex items-center gap-1 text-on-surface-variant mb-1">
+<span class="material-symbols-outlined text-[15px] text-outline">account_balance</span>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface truncate">TRF 3ª Região</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 leading-tight">
+                Renovação de firewalls perimetrais e serviços avançados de monitoramento cibernético.
+              </p>
+<div class="flex items-center justify-between mt-2 pt-2 bg-surface-container-low/50 -mx-space-md -mb-space-md px-space-md py-1.5 rounded-b-lg">
+<span class="font-code-citation text-body-sm font-bold text-on-surface">R$ 1.250.000,00</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">1º Lugar (R$ 1.210K)</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Pinned Slide-Over Drawer: "IA Jurista" (Width 480px, bg-white, shadow-2xl, z-30) -->
+<div class="w-[480px] flex-shrink-0 bg-surface-container-lowest shadow-2xl z-30 flex flex-col h-[calc(100vh-140px)] sticky top-0 transition-transform duration-300" id="iaJuristaDrawer">
+<!-- Drawer Header -->
+<div class="p-space-md bg-surface-container-low/60 flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-tertiary-container/20 text-tertiary font-code-citation text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">verified</span>
+              Parecer Concluído (14s por IA)
+            </span>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<button class="p-1 rounded hover:bg-surface-container hover:text-on-surface transition-colors" title="Expandir tela cheia">
+<span class="material-symbols-outlined text-[18px]">open_in_full</span>
+</button>
+<button class="p-1 rounded hover:bg-surface-container hover:text-on-surface transition-colors" id="closeDrawerBtn" title="Fechar gaveta (Esc)">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</div>
+<div class="mt-1">
+<h2 class="font-headline-md text-headline-md text-on-surface leading-snug">Pregão Eletrônico nº 90014/2026</h2>
+<div class="flex items-center gap-1.5 text-on-surface-variant mt-0.5">
+<span class="material-symbols-outlined text-[16px] text-outline">location_city</span>
+<span class="font-body-sm text-body-sm text-on-surface font-medium truncate">Prefeitura Municipal de São Bernardo do Campo - SP</span>
+</div>
+</div>
+<!-- Segmented Tab Navigation -->
+<div class="flex items-center gap-space-md mt-space-sm pt-space-xs font-label-md text-label-md">
+<button class="pb-1.5 text-primary-container font-semibold relative after:content-[''] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-primary-container">
+            Resumo &amp; Riscos
+          </button>
+<button class="pb-1.5 text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1">
+            Exigências &amp; Checklist
+            <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+</button>
+<button class="pb-1.5 text-on-surface-variant hover:text-on-surface transition-colors">
+            Itens do TR (8)
+          </button>
+<button class="pb-1.5 text-on-surface-variant hover:text-on-surface transition-colors">
+            Jurisprudência TCU
+          </button>
+</div>
+</div>
+<!-- Drawer Body (Scrollable Internal Analysis) -->
+<div class="flex-1 overflow-y-auto p-space-md space-y-space-md">
+<!-- AI Match Score Banner -->
+<div class="p-space-md rounded-xl bg-surface-container-low shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<!-- Visual Radial Progress Indicator -->
+<div class="relative w-12 h-12 flex items-center justify-center flex-shrink-0">
+<svg class="w-full h-full transform -rotate-90" viewbox="0 0 36 36">
+<path class="text-surface-variant" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5"></path>
+<path class="text-tertiary-container" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-dasharray="94, 100" stroke-linecap="round" stroke-width="3.5"></path>
+</svg>
+<span class="absolute font-headline-sm text-label-sm font-bold text-tertiary">94%</span>
+</div>
+<div>
+<span class="font-headline-sm text-body-md text-on-surface font-bold block">Score de Aderência: 94%</span>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold uppercase tracking-wider">Alta Viabilidade Comercial</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-tertiary text-[24px]">verified_user</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-sm pt-space-xs bg-surface-container-lowest p-space-sm rounded-lg leading-relaxed">
+            “Sem restrições editalícias ilegais detectadas. Empresa atende a 100% dos requisitos técnicos e financeiros do certame.”
+          </p>
+</div>
+<!-- Critical Deadlines Grid -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-error">event</span>
+<span class="font-label-sm text-label-sm uppercase font-semibold">Abertura da Sessão</span>
+</div>
+<div class="font-code-citation text-body-md font-bold text-on-surface mt-1">28/03/2026 às 09:00</div>
+<span class="font-label-sm text-label-sm text-error font-medium">Faltam 4 dias úteis</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-secondary">gavel</span>
+<span class="font-label-sm text-label-sm uppercase font-semibold">Limite Impugnação</span>
+</div>
+<div class="font-code-citation text-body-md font-bold text-on-surface mt-1">25/03/2026 às 18:00</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Restam 32 horas</span>
+</div>
+</div>
+<!-- Habilitation & Compliance Checklist -->
+<div class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Exigências de Habilitação &amp; Checklist</h3>
+<span class="font-code-citation text-label-sm text-tertiary font-bold">4 de 4 Aprovados</span>
+</div>
+<div class="space-y-space-xs">
+<!-- Item 1: Capacidade Técnica -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest shadow-sm hover:shadow transition-shadow">
+<div class="flex items-start justify-between gap-space-xs">
+<div class="flex items-start gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5">check_circle</span>
+<div>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface block leading-tight">
+                      Atestado de Capacidade Técnica
+                    </span>
+<span class="font-body-sm text-[11px] text-on-surface-variant">
+                      Exigência: mínimo de 50 servidores corporativos fornecidos.
+                    </span>
+</div>
+</div>
+<button class="font-code-citation text-code-citation px-1.5 py-0.5 rounded bg-surface-container text-primary font-semibold hover:bg-surface-variant transition-colors flex-shrink-0" title="Ver citação no edital">
+                  Item 8.4.1 • Pág. 22
+                </button>
+</div>
+<div class="mt-space-xs ml-6 pl-1 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-tertiary text-[14px]">task_alt</span>
+<span class="font-code-citation text-label-sm text-tertiary font-medium">Acervo de Atestado #042 compatível</span>
+</div>
+</div>
+<!-- Item 2: CNDs -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest shadow-sm hover:shadow transition-shadow">
+<div class="flex items-start justify-between gap-space-xs">
+<div class="flex items-start gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5">check_circle</span>
+<div>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface block leading-tight">
+                      Regularidade Fiscal e Trabalhista
+                    </span>
+<span class="font-body-sm text-[11px] text-on-surface-variant">
+                      Certidão Conjunta Receita Federal e PGFN vigentes.
+                    </span>
+</div>
+</div>
+<span class="font-code-citation text-code-citation px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-medium flex-shrink-0">
+                  Item 8.2
+                </span>
+</div>
+<div class="mt-space-xs ml-6 pl-1 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-tertiary text-[14px]">task_alt</span>
+<span class="font-code-citation text-label-sm text-tertiary font-medium">CND Federal Válida (Vence: 15/07/2026)</span>
+</div>
+</div>
+<!-- Item 3: Qualificação Econômica -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest shadow-sm hover:shadow transition-shadow">
+<div class="flex items-start justify-between gap-space-xs">
+<div class="flex items-start gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5">check_circle</span>
+<div>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface block leading-tight">
+                      Balanço Patrimonial • Índice de Liquidez
+                    </span>
+<span class="font-body-sm text-[11px] text-on-surface-variant">
+                      Liquidez Geral (LG) e Solvência Geral (SG) ≥ 1.00.
+                    </span>
+</div>
+</div>
+<button class="font-code-citation text-code-citation px-1.5 py-0.5 rounded bg-surface-container text-primary font-semibold hover:bg-surface-variant transition-colors flex-shrink-0" title="Ver citação no edital">
+                  Item 9.2 • Pág. 31
+                </button>
+</div>
+<div class="mt-space-xs ml-6 pl-1 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-tertiary text-[14px]">task_alt</span>
+<span class="font-code-citation text-label-sm text-tertiary font-medium">Índice Atual apurado: 1.42 (Aprovado)</span>
+</div>
+</div>
+<!-- Item 4: Declarações Automáticas -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest shadow-sm hover:shadow transition-shadow">
+<div class="flex items-start justify-between gap-space-xs">
+<div class="flex items-start gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[18px] mt-0.5">check_circle</span>
+<div>
+<span class="font-headline-sm text-body-sm font-semibold text-on-surface block leading-tight">
+                      Cumprimento do Art. 7º, XXXIII da CF
+                    </span>
+<span class="font-body-sm text-[11px] text-on-surface-variant">
+                      Declaração de não emprego de menores.
+                    </span>
+</div>
+</div>
+<span class="font-code-citation text-[10px] px-1.5 py-0.5 rounded bg-tertiary-container/20 text-tertiary font-semibold flex-shrink-0">
+                  Auto-Gerado
+                </span>
+</div>
+</div>
+</div>
+</div>
+<!-- Contractual Alert / Highlights -->
+<div class="p-space-sm rounded-lg bg-surface-container-high/40 flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px] mt-0.5">info</span>
+<div>
+<span class="font-headline-sm text-body-sm font-bold text-on-surface block">Garantia Contratual Exigida</span>
+<p class="font-body-sm text-[11px] text-on-surface-variant leading-snug mt-0.5">
+              5% do valor total adjudicado (R$ 24.250,00) via seguro-garantia em até 10 dias após assinatura do contrato.
+            </p>
+</div>
+</div>
+</div>
+<!-- Sticky Footer Actions Inside Drawer -->
+<div class="p-space-md bg-surface-container-lowest shadow-lg space-y-space-xs">
+<div class="flex items-center gap-space-sm">
+<button class="flex items-center justify-center gap-1.5 px-space-md py-2.5 rounded-lg bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-md text-label-md transition-colors w-1/3">
+<span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+<span>PDF Parecer</span>
+</button>
+<button class="flex-1 flex items-center justify-center gap-2 px-space-md py-2.5 rounded-lg bg-primary text-on-primary font-headline-sm text-body-sm font-semibold shadow-md hover:bg-primary-container transition-colors" id="approveOpportunityBtn">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+<span>Aprovar &amp; Montar Proposta</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple interactive drawer toggle and UX reactions
+  const drawer = document.getElementById('iaJuristaDrawer');
+  const closeBtn = document.getElementById('closeDrawerBtn');
+  const activeCard = document.getElementById('activeTenderCard');
+  const approveBtn = document.getElementById('approveOpportunityBtn');
+  const hunterBtn = document.getElementById('triggerHunterBtn');
+
+  if (closeBtn && drawer) {
+    closeBtn.addEventListener('click', () => {
+      drawer.classList.toggle('hidden');
+    });
+  }
+
+  if (activeCard && drawer) {
+    activeCard.addEventListener('click', () => {
+      drawer.classList.remove('hidden');
+      drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+
+  if (approveBtn) {
+    approveBtn.addEventListener('click', () => {
+      const origText = approveBtn.innerHTML;
+      approveBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>Sintetizando Documentos...</span>';
+      setTimeout(() => {
+        approveBtn.innerHTML = '<span class="material-symbols-outlined text-[18px]">check</span><span>Proposta em Redação!</span>';
+        approveBtn.classList.remove('bg-primary');
+        approveBtn.classList.add('bg-tertiary');
+      }, 1200);
+    });
+  }
+
+  if (hunterBtn) {
+    hunterBtn.addEventListener('click', () => {
+      hunterBtn.classList.add('scale-95');
+      setTimeout(() => hunterBtn.classList.remove('scale-95'), 150);
+    });
+  }
+
+  // Keyboard shortcut Esc to dismiss drawer
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && drawer && !drawer.classList.contains('hidden')) {
+      drawer.classList.add('hidden');
+    }
+  });
+</script></main></div></body></html>
