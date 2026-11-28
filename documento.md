@@ -146,8 +146,8 @@ licitaweb/
 |---|---|---|
 | **Etapa 1** | **Fundação do Projeto & Documentação Mestra:** Criação do `documento.md`, configuração do Git, estruturação inicial do Monorepo TypeScript (`packages/shared`, `apps/api`, `apps/web`) e validação da infraestrutura. | **Concluído** |
 | **Etapa 2** | **Camada Compartilhada (`packages/shared`):** Definição dos contratos de dados Zod, interfaces TypeScript completas espelhando o `init.sql`, e biblioteca de cálculos matemáticos de precificação pública (custo, frete, impostos por dentro, margem líquida e BDI). | **Concluído** |
-| **Etapa 3** | **Backend Core & Multi-Tenant (`apps/api`):** Configuração do Fastify, Prisma ORM mapeando as 16 tabelas e 14 enums do PostgreSQL 16 + pgvector, middleware obrigatório `x-empresa-id` e interceptor global de `audit_logs` para conformidade legal. | **A Iniciar** |
-| **Etapa 4** | **Frontend Core & Design System Stitch (`apps/web`):** Estruturação do shell executivo dark/light (`#0F172A` / `#F8FAFC`), seletor de empresa ativa persistido, TanStack Query, componentes base (`CrudDataTable`, badges semânticos, modais de parecer IA) e rotas das 6 áreas de negócio. | **A Iniciar** |
+| **Etapa 3** | **Backend Core & Multi-Tenant (`apps/api`):** Configuração do Fastify, Prisma ORM mapeando as 16 tabelas e 14 enums do PostgreSQL 16 + pgvector, middleware obrigatório `x-empresa-id` e interceptor global de `audit_logs` para conformidade legal. | **Em Andamento (Base Configurada & Compilando)** |
+| **Etapa 4** | **Frontend Core & Design System Stitch (`apps/web`):** Estruturação do shell executivo dark/light (`#0F172A` / `#F8FAFC`), seletor de empresa ativa persistido, TanStack Query, componentes base (`CrudDataTable`, badges semânticos, modais de parecer IA) e rotas das 6 áreas de negócio. | **Em Andamento (Base Configurada & Build 100% OK)** |
 | **Etapa 5** | **Pipeline dos Agentes Assíncronos (BullMQ + IA):** Implementação dos 4 agentes (`cacador`, `jurista`, `orcamentista`, `auditor-rpa`) com integração à API do PNCP, busca vetorial no `pgvector`, geração com IA e automação Playwright. | **A Iniciar** |
 | **Etapa 6** | **Testes Integrados E2E & Validação de Negócio:** Simulação completa de ponta a ponta: captura de edital -> análise de aderência -> precificação e aprovação de margem -> geração de PDF assinado A1 -> simulação de protocolo. | **A Iniciar** |
 | **Etapa 7** | **Deploy Automatizado & CI/CD na VPS:** Publicação dos serviços na VPS (`187.45.255.59`), provisionamento de reverse proxy Nginx com SSL, migração DDL do banco e sincronização no GitHub. | **A Iniciar** |
@@ -163,5 +163,42 @@ Todas as alterações estruturais, criações de módulos, correções e deploys
 | **28/11/2026 11:10** | **Criação do `documento.md` (Base do Projeto):** Consolidação formal de `omar.md`, `regras.md`, `deploy.ps1`, `init.sql` e telas do Stitch Google. | Estabelecer a fonte única da verdade para todo o ciclo de vida do desenvolvimento do LicitaWeb, atendendo ao requisito explícito do usuário. |
 | **28/11/2026 11:15** | **Estruturação do Monorepo TypeScript & Pacote Shared:** Criação da estrutura de pastas `packages/shared`, `apps/api` e `apps/web`, com schemas Zod, tipos TypeScript de todas as tabelas e rotinas financeiras de formação de preços. | Padronizar contratos e cálculos entre backend e frontend, evitando divergências na formação de preços de licitações. |
 | **28/11/2026 11:20** | **Inicialização do Repositório Git Local e Remoto:** Configuração do `.gitignore` com proteção de arquivos sensíveis, inicialização do repositório Git e vinculação ao repositório remoto `https://github.com/omardev3101/licitaweb.git`. | Garantir rastreabilidade, controle de versão e permitir deploys contínuos automatizados. |
+| **28/11/2026 11:25** | **Adequação ESM Nativo e Resolução de Build:** Configuração de `"type": "module"` e mapeamento de exports no `@licitaweb/shared` para compatibilidade total com o Vite e Rollup; compilação de todos os pacotes com zero erros. | Eliminar conflitos de importação CommonJS/ESM no frontend e garantir build de produção enxuto e performático. |
+| **28/11/2026 11:30** | **Primeiro Commit Estrutural (`01c1a3f`):** Registro de toda a fundação arquitetural, esquemas Prisma, layouts executivos e documentação viva. | Criar o ponto de restauração estável para início das regras de negócio e agentes assíncronos. |
+
+---
+
+## 8. Guia Prático de Execução e Desenvolvimento Local
+
+### 8.1. Conexão com os Serviços na VPS (Sem Docker Local)
+Para rodar a API localmente conectada aos serviços da VPS (`187.45.255.59`), abra um terminal e inicie o túnel SSH seguro:
+
+```powershell
+# Túnel SSH com Plink/PuTTY ou SSH nativo do Windows:
+ssh -L 5432:localhost:5432 -L 6379:localhost:6379 -L 9000:localhost:9000 root@187.45.255.59
+```
+
+### 8.2. Comandos de Desenvolvimento
+Na raiz do projeto (`d:\Projetos\licitaweb`):
+
+```powershell
+# Instalar dependências em todo o monorepo
+npm install
+
+# Compilar todos os pacotes e aplicações
+npm run build
+
+# Iniciar o Backend API (Fastify) em modo watch
+npm run dev:api
+
+# Iniciar o Frontend Web (React + Vite) em modo desenvolvimento
+npm run dev:web
+```
+
+### 8.3. Sincronização e Deploy
+Conforme definido no script `deploy.ps1`, os deploys e sincronizações devem ser realizados através do repositório GitHub e acesso SSH à VPS:
+- **Repositório:** `https://github.com/omardev3101/licitaweb.git`
+- **Ambiente Remoto:** `/var/www/licitaweb` na VPS `187.45.255.59`
+
 
 *(Novos registros devem ser apensados ao final desta tabela a cada avanço no código).*
