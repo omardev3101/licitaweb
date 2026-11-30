@@ -4,6 +4,138 @@ import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
 
 export function registerRoutes(app: FastifyInstance) {
+  // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS)
+  app.get('/api/cnpj/:cnpj', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { cnpj } = request.params as { cnpj: string };
+    const cleanedCnpj = cnpj.replace(/\D/g, '');
+
+    if (cleanedCnpj.length !== 14) {
+      return reply.status(400).send({
+        success: false,
+        error: 'CNPJ inválido. Forneça exatamente 14 dígitos.',
+      });
+    }
+
+    try {
+      // 1ª Tentativa: BrasilAPI (Rápida, sem rate limit rígido, dados oficiais da RFB)
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+      const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cleanedCnpj}`, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'LicitaWeb-ERP/1.0' },
+      });
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        const data = (await response.json()) as any;
+
+        let porteNormalizado: 'ME' | 'EPP' | 'DEMAIS' = 'DEMAIS';
+        const porteStr = String(data.porte || '').toUpperCase();
+        if (porteStr.includes('ME') || porteStr === '01' || data.opcao_pelo_mei) {
+          porteNormalizado = 'ME';
+        } else if (porteStr.includes('EPP') || porteStr === '03') {
+          porteNormalizado = 'EPP';
+        }
+
+        const regimeTributario = data.opcao_pelo_simples ? 'Simples Nacional' : 'Lucro Presumido';
+
+        const formattedCnpj = cleanedCnpj.replace(
+          /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
+          '$1.$2.$3/$4-$5'
+        );
+
+        let telefone = '';
+        if (data.ddd_telefone_1) {
+          const t = data.ddd_telefone_1.trim();
+          telefone = t.length >= 10 ? `(${t.slice(0, 2)}) ${t.slice(2)}` : t;
+        }
+
+        return {
+          success: true,
+          origem: 'Receita Federal do Brasil (via BrasilAPI)',
+          data: {
+            razao_social: data.razao_social || data.nome_fantasia || '',
+            nome_fantasia: data.nome_fantasia || '',
+            cnpj: formattedCnpj,
+            porte: porteNormalizado,
+            regime_tributario: regimeTributario,
+            email_contato: data.email || '',
+            telefone_contato: telefone,
+            endereco: {
+              cep: data.cep || '',
+              logradouro: data.logradouro || '',
+              numero: data.numero || '',
+              complemento: data.complemento || '',
+              bairro: data.bairro || '',
+              cidade: data.municipio || '',
+              uf: data.uf || '',
+            },
+            cnae_principal: data.cnae_fiscal_descricao || '',
+            situacao_cadastral: data.descricao_situacao_cadastral || 'ATIVA',
+            data_situacao: data.data_situacao_cadastral || '',
+          },
+        };
+      }
+    } catch {
+      // Prossegue para o fallback
+    }
+
+    // 2ª Tentativa de Fallback: ReceitaWS
+    try {
+      const responseRws = await fetch(`https://receitaws.com.br/v1/cnpj/${cleanedCnpj}`, {
+        headers: { 'User-Agent': 'LicitaWeb-ERP/1.0' },
+      });
+
+      if (responseRws.ok) {
+        const dataRws = (await responseRws.json()) as any;
+        if (dataRws.status !== 'ERROR') {
+          let porteNormalizado: 'ME' | 'EPP' | 'DEMAIS' = 'DEMAIS';
+          const porteStr = String(dataRws.porte || '').toUpperCase();
+          if (porteStr.includes('MICRO') || porteStr.includes('ME')) {
+            porteNormalizado = 'ME';
+          } else if (porteStr.includes('PEQUENO') || porteStr.includes('EPP')) {
+            porteNormalizado = 'EPP';
+          }
+
+          const regime = dataRws.simples?.optante ? 'Simples Nacional' : 'Lucro Presumido';
+
+          return {
+            success: true,
+            origem: 'Receita Federal do Brasil (via ReceitaWS)',
+            data: {
+              razao_social: dataRws.nome || '',
+              nome_fantasia: dataRws.fantasia || '',
+              cnpj: dataRws.cnpj || cleanedCnpj,
+              porte: porteNormalizado,
+              regime_tributario: regime,
+              email_contato: dataRws.email || '',
+              telefone_contato: dataRws.telefone || '',
+              endereco: {
+                cep: dataRws.cep ? dataRws.cep.replace('.', '') : '',
+                logradouro: dataRws.logradouro || '',
+                numero: dataRws.numero || '',
+                complemento: dataRws.complemento || '',
+                bairro: dataRws.bairro || '',
+                cidade: dataRws.municipio || '',
+                uf: dataRws.uf || '',
+              },
+              cnae_principal: dataRws.atividade_principal?.[0]?.text || '',
+              situacao_cadastral: dataRws.situacao || 'ATIVA',
+            },
+          };
+        }
+      }
+    } catch {
+      // Falha nos serviços externos
+    }
+
+    return reply.status(502).send({
+      success: false,
+      error: 'Não foi possível consultar os dados do CNPJ na Receita Federal no momento. O usuário pode preencher todos os campos manualmente.',
+    });
+  });
+
   // 1. EMPRESAS E CERTIFICADOS
   app.get('/api/empresas', async (request: FastifyRequest) => {
     try {

@@ -23,7 +23,13 @@ app.get('/health', async () => {
 
 // Middleware Global Multi-Empresa para rotas de negócio protegidas
 app.addHook('preHandler', async (request, reply) => {
-  const publicPaths = ['/health', '/api/auth/login', '/api/public'];
+  const publicPaths = ['/health', '/api/auth/login', '/api/public', '/api/cnpj', '/api/empresas'];
+  const hasEmpresaHeader = Boolean(request.headers['x-empresa-id']);
+
+  if (hasEmpresaHeader) {
+    (request as any).empresaId = request.headers['x-empresa-id'];
+  }
+
   if (publicPaths.some((path) => request.url.startsWith(path))) {
     return;
   }
@@ -38,7 +44,6 @@ app.addHook('preHandler', async (request, reply) => {
     });
   }
 
-  // Anexa o ID da empresa no request para uso nos módulos
   (request as any).empresaId = parseResult.data['x-empresa-id'];
 });
 

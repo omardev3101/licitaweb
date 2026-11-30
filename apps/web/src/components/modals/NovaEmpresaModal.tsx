@@ -10,6 +10,10 @@ import {
   CheckCircle2,
   AlertCircle,
   FileCheck,
+  Search,
+  Loader2,
+  Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 
@@ -22,7 +26,13 @@ interface NovaEmpresaModalProps {
 export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onClose, onSuccess }) => {
   const [activeSection, setActiveSection] = useState<'geral' | 'endereco' | 'banco' | 'certificado'>('geral');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSearchingCnpj, setIsSearchingCnpj] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [cnpjFeedback, setCnpjFeedback] = useState<{
+    tipo: 'success' | 'warning' | 'error';
+    mensagem: string;
+    situacao?: string;
+  } | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -74,6 +84,145 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
   const handleCnpjChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatCNPJ(e.target.value);
     setFormData((prev) => ({ ...prev, cnpj: formatted }));
+
+    // Se completou os 14 dígitos, dispara a busca automática
+    const cleaned = formatted.replace(/\D/g, '');
+    if (cleaned.length === 14 && !isSearchingCnpj) {
+      consultarReceitaFederal(cleaned);
+    }
+  };
+
+  const consultarReceitaFederal = async (cnpjAlvo?: string) => {
+    const cnpjLimpo = (cnpjAlvo || formData.cnpj).replace(/\D/g, '');
+
+    if (cnpjLimpo.length !== 14) {
+      setCnpjFeedback({
+        tipo: 'warning',
+        mensagem: 'Digite os 14 dígitos do CNPJ para consultar a Receita Federal.',
+      });
+      return;
+    }
+
+    setIsSearchingCnpj(true);
+    setCnpjFeedback(null);
+    setErrorMessage(null);
+
+    try {
+      // 1ª Tentativa: Consulta via Backend LicitaWeb
+      const res = await api.get(`/cnpj/${cnpjLimpo}`);
+      if (res.data?.success && res.data.data) {
+        preencherDadosReceita(res.data.data);
+        return;
+      }
+      throw new Error('Fallback para consulta direta');
+    } catch {
+      // 2ª Tentativa: Fallback direto no cliente via BrasilAPI (resiliente se backend offline)
+      try {
+        const directRes = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpjLimpo}`);
+        if (directRes.ok) {
+          const directData = await directRes.json();
+          let porteNormalizado = 'DEMAIS';
+          const p = String(directData.porte || '').toUpperCase();
+          if (p.includes('ME') || p === '01' || directData.opcao_pelo_mei) {
+            porteNormalizado = 'ME';
+          } else if (p.includes('EPP') || p === '03') {
+            porteNormalizado = 'EPP';
+          }
+
+          let tel = '';
+          if (directData.ddd_telefone_1) {
+            const rawTel = directData.ddd_telefone_1.trim();
+            tel = rawTel.length >= 10 ? `(${rawTel.slice(0, 2)}) ${rawTel.slice(2)}` : rawTel;
+          }
+
+          preencherDadosReceita({
+            razao_social: directData.razao_social || directData.nome_fantasia || '',
+            nome_fantasia: directData.nome_fantasia || '',
+            cnpj: formatCNPJ(cnpjLimpo),
+            porte: porteNormalizado,
+            regime_tributario: directData.opcao_pelo_simples ? 'Simples Nacional' : 'Lucro Presumido',
+            email_contato: directData.email || '',
+            telefone_contato: tel,
+            endereco: {
+              cep: directData.cep || '',
+              logradouro: directData.logradouro || '',
+              numero: directData.numero || '',
+              complemento: directData.complemento || '',
+              bairro: directData.bairro || '',
+              cidade: directData.municipio || '',
+              uf: directData.uf || '',
+            },
+            situacao_cadastral: directData.descricao_situacao_cadastral || 'ATIVA',
+          });
+          return;
+        }
+      } catch {
+        // Fallback final
+      }
+
+      setCnpjFeedback({
+        tipo: 'warning',
+        mensagem:
+          'Não foi possível obter os dados automáticos da Receita Federal agora. Você pode preencher todos os dados manualmente abaixo.',
+      });
+    } finally {
+      setIsSearchingCnpj(false);
+    }
+  };
+
+  const preencherDadosReceita = (dados: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      razao_social: dados.razao_social || prev.razao_social,
+      nome_fantasia: dados.nome_fantasia || prev.nome_fantasia,
+      porte: dados.porte || prev.porte,
+      regime_tributario: dados.regime_tributario || prev.regime_tributario,
+      email_contato: dados.email_contato || prev.email_contato,
+      telefone_contato: dados.telefone_contato || prev.telefone_contato,
+      cep: dados.endereco?.cep || prev.cep,
+      logradouro: dados.endereco?.logradouro || prev.logradouro,
+      numero: dados.endereco?.numero || prev.numero,
+      complemento: dados.endereco?.complemento || prev.complemento,
+      bairro: dados.endereco?.bairro || prev.bairro,
+      cidade: dados.endereco?.cidade || prev.cidade,
+      uf: dados.endereco?.uf || prev.uf,
+    }));
+
+    setCnpjFeedback({
+      tipo: 'success',
+      mensagem: `Dados carregados com sucesso da Receita Federal! Razão Social, Endereço e Porte foram preenchidos. Todos os campos continuam editáveis.`,
+      situacao: dados.situacao_cadastral,
+    });
+  };
+
+  const handleLimparFormulario = () => {
+    setFormData({
+      razao_social: '',
+      nome_fantasia: '',
+      cnpj: '',
+      inscricao_estadual: '',
+      inscricao_municipal: '',
+      porte: 'EPP',
+      regime_tributario: 'Simples Nacional',
+      email_contato: '',
+      telefone_contato: '',
+      cep: '',
+      logradouro: '',
+      numero: '',
+      complemento: '',
+      bairro: '',
+      cidade: '',
+      uf: '',
+      banco: '',
+      agencia: '',
+      conta: '',
+      chave_pix: '',
+      certificado_nome: '',
+      certificado_senha: '',
+      certificado_validade: '',
+    });
+    setCnpjFeedback(null);
+    setErrorMessage(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -153,9 +302,15 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-display font-bold">Cadastrar Empresa Licitante</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-display font-bold">Cadastrar Empresa Licitante</h2>
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <Sparkles className="w-3 h-3 text-emerald-400" />
+                  Receita Federal Sync
+                </span>
+              </div>
               <p className="text-xs text-slate-400">
-                Pessoa Jurídica habilitada para captação de editais e emissão de propostas
+                Digite o CNPJ para busca instantânea oficial ou preencha todos os campos manualmente
               </p>
             </div>
           </div>
@@ -221,6 +376,33 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
 
         {/* Corpo do Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5 flex-1 overflow-y-auto max-h-[60vh]">
+          {/* Alerta de Feedback da Busca do CNPJ */}
+          {cnpjFeedback && (
+            <div
+              className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+                cnpjFeedback.tipo === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : cnpjFeedback.tipo === 'warning'
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              {cnpjFeedback.tipo === 'success' ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+              )}
+              <div className="flex-1">
+                <div className="font-semibold">{cnpjFeedback.mensagem}</div>
+                {cnpjFeedback.situacao && (
+                  <div className="text-[11px] text-emerald-700 mt-1 font-mono font-medium">
+                    Situação Cadastral RFB: {cnpjFeedback.situacao}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {errorMessage && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
@@ -231,6 +413,56 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
           {/* SEÇÃO 1: DADOS FISCAIS */}
           {activeSection === 'geral' && (
             <div className="space-y-4 text-xs">
+              {/* Bloco CNPJ com Busca na Receita Federal e Limpeza Manual */}
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/90 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <Search className="w-3.5 h-3.5 text-blue-600" />
+                    CNPJ da Empresa (Busca Automática ou Manual) *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleLimparFormulario}
+                    className="text-[11px] text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 font-medium"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Limpar / Digitar Tudo Manualmente
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    name="cnpj"
+                    placeholder="00.000.000/0000-00"
+                    required
+                    value={formData.cnpj}
+                    onChange={handleCnpjChange}
+                    className="flex-1 px-3.5 py-2.5 border border-slate-300 rounded-lg font-mono text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white font-bold text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => consultarReceitaFederal()}
+                    disabled={isSearchingCnpj || formData.cnpj.replace(/\D/g, '').length < 14}
+                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold shadow-sm transition disabled:opacity-50 inline-flex items-center gap-2 flex-shrink-0"
+                  >
+                    {isSearchingCnpj ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Consultando RFB...
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4" />
+                        Buscar na Receita
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Dica: Ao digitar os 14 dígitos, o sistema consulta a Receita Federal e preenche automaticamente Razão Social, Porte, Regime Tributário, Endereço e Contato.
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700">Razão Social *</label>
@@ -257,19 +489,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">CNPJ *</label>
-                  <input
-                    type="text"
-                    name="cnpj"
-                    placeholder="00.000.000/0000-00"
-                    required
-                    value={formData.cnpj}
-                    onChange={handleCnpjChange}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono focus:ring-2 focus:ring-blue-500 outline-none"
-                  />
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700">Inscrição Estadual</label>
                   <input
@@ -294,7 +514,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700">Porte Empresarial (LC 123/2006)</label>
                   <select
