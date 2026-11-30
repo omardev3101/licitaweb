@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Radar,
   FileCheck2,
@@ -9,6 +9,8 @@ import {
   SlidersHorizontal,
   ShieldCheck,
   ChevronDown,
+  Check,
+  Plus,
   Bell,
   Cpu,
 } from 'lucide-react';
@@ -37,11 +39,69 @@ interface ErpLayoutProps {
   children: React.ReactNode;
 }
 
+const STORAGE_KEY = '@licitaweb:empresas';
+const ATIVA_KEY = '@licitaweb:empresa_ativa_id';
+
 export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, children }) => {
-  const empresaSelecionada = {
+  const [empresas, setEmpresas] = useState<any[]>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return [
+      {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        razao_social: 'Mega Tech Engenharia & Suprimentos LTDA',
+        cnpj: '12.345.678/0001-90',
+      },
+    ];
+  });
+
+  const [ativaId, setAtivaId] = useState<string>(() => {
+    return localStorage.getItem(ATIVA_KEY) || empresas[0]?.id || '123e4567-e89b-12d3-a456-426614174000';
+  });
+
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // Escuta atualizações de empresas em outras páginas
+  useEffect(() => {
+    const handleAtualizacao = () => {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setEmpresas(parsed);
+            if (!parsed.some((e: any) => e.id === ativaId)) {
+              setAtivaId(parsed[0].id);
+              localStorage.setItem(ATIVA_KEY, parsed[0].id);
+            }
+          }
+        }
+      } catch {}
+    };
+
+    window.addEventListener('licitaweb:empresas_updated', handleAtualizacao);
+    window.addEventListener('storage', handleAtualizacao);
+    return () => {
+      window.removeEventListener('licitaweb:empresas_updated', handleAtualizacao);
+      window.removeEventListener('storage', handleAtualizacao);
+    };
+  }, [ativaId]);
+
+  const empresaAtiva = empresas.find((e) => e.id === ativaId) || empresas[0] || {
     id: '123e4567-e89b-12d3-a456-426614174000',
-    nome: 'Mega Tech Engenharia & Suprimentos LTDA',
+    razao_social: 'Mega Tech Engenharia & Suprimentos LTDA',
     cnpj: '12.345.678/0001-90',
+  };
+
+  const selecionarEmpresa = (id: string) => {
+    setAtivaId(id);
+    localStorage.setItem(ATIVA_KEY, id);
+    setIsDropdownOpen(false);
   };
 
   return (
@@ -65,18 +125,66 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
           </span>
         </div>
 
-        {/* Seletor Multi-Empresa */}
-        <div className="p-4 border-b border-slate-800/80 bg-slate-900/60">
-          <label className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block mb-1">
-            Empresa Licitante Ativa
-          </label>
-          <button className="w-full text-left bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 rounded-lg p-2.5 transition flex items-center justify-between group">
+        {/* Seletor Multi-Empresa Interativo */}
+        <div className="p-4 border-b border-slate-800/80 bg-slate-900/60 relative">
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block">
+              Empresa Licitante Ativa
+            </label>
+            <span className="text-[10px] text-blue-400 font-medium">
+              {empresas.length} {empresas.length === 1 ? 'cadastrada' : 'cadastradas'}
+            </span>
+          </div>
+
+          <button
+            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+            className="w-full text-left bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 rounded-lg p-2.5 transition flex items-center justify-between group focus:outline-none focus:ring-1 focus:ring-blue-500"
+          >
             <div className="truncate pr-2">
-              <p className="text-xs font-semibold text-white truncate">{empresaSelecionada.nome}</p>
-              <p className="text-[11px] text-slate-400 font-mono tabular-nums">{empresaSelecionada.cnpj}</p>
+              <p className="text-xs font-semibold text-white truncate">{empresaAtiva.razao_social || empresaAtiva.nome}</p>
+              <p className="text-[11px] text-slate-400 font-mono tabular-nums">{empresaAtiva.cnpj}</p>
             </div>
-            <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-white transition flex-shrink-0" />
+            <ChevronDown className={`w-4 h-4 text-slate-400 group-hover:text-white transition flex-shrink-0 ${isDropdownOpen ? 'rotate-180 text-white' : ''}`} />
           </button>
+
+          {/* Dropdown de Seleção de Empresa */}
+          {isDropdownOpen && (
+            <div className="absolute left-4 right-4 top-[84px] z-50 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl py-1.5 overflow-hidden animate-in fade-in duration-150">
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-700/50">
+                {empresas.map((emp) => {
+                  const isSel = emp.id === ativaId;
+                  return (
+                    <button
+                      key={emp.id}
+                      onClick={() => selecionarEmpresa(emp.id)}
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition ${
+                        isSel ? 'bg-blue-600/20 text-blue-300 font-semibold' : 'text-slate-300 hover:bg-slate-700/60'
+                      }`}
+                    >
+                      <div className="truncate pr-2">
+                        <p className="truncate text-white text-xs">{emp.razao_social || emp.nome}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">{emp.cnpj}</p>
+                      </div>
+                      {isSel && <Check className="w-4 h-4 text-blue-400 flex-shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="p-2 border-t border-slate-700 bg-slate-850">
+                <button
+                  onClick={() => {
+                    setIsDropdownOpen(false);
+                    onTabChange('empresas');
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 bg-blue-600/30 hover:bg-blue-600 text-blue-300 hover:text-white rounded-lg text-[11px] font-medium transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Cadastrar / Gerenciar Empresas
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Navegação Principal */}

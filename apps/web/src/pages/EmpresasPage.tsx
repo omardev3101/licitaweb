@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Building2, KeyRound, Plus, CheckCircle, Pencil, Trash2 } from 'lucide-react';
 import { NovaEmpresaModal } from '../components/modals/NovaEmpresaModal';
+import { api } from '../lib/api';
 
 interface EmpresaItem {
   id: string;
@@ -88,9 +89,42 @@ export const EmpresasPage = () => {
     return empresasIniciais;
   });
 
+  // Sincroniza com o backend API ao carregar a página
+  useEffect(() => {
+    async function carregarEmpresas() {
+      try {
+        const res = await api.get('/empresas');
+        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+          setEmpresas((prev) => {
+            const backendList: EmpresaItem[] = res.data.data;
+            const backendCnpjs = new Set(backendList.map((e) => e.cnpj.replace(/\D/g, '')));
+            
+            // Preserva empresas locais que ainda não estejam no backend
+            const mescladas = [...backendList];
+            for (const p of prev) {
+              const limpo = p.cnpj.replace(/\D/g, '');
+              if (!backendCnpjs.has(limpo)) {
+                mescladas.push(p);
+              }
+            }
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(mescladas));
+              window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+            } catch {}
+            return mescladas;
+          });
+        }
+      } catch {
+        // Modo offline: usa localStorage existente
+      }
+    }
+    carregarEmpresas();
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(empresas));
+      window.dispatchEvent(new Event('licitaweb:empresas_updated'));
     } catch {
       // Ignora erro de storage
     }
@@ -114,23 +148,43 @@ export const EmpresasPage = () => {
   };
 
   const handleSalvarEmpresa = (empresaSalva: any) => {
+    setEmpresas((prev) => {
+      let novas: EmpresaItem[];
+      if (empresaEmEdicao) {
+        novas = prev.map((e) => (e.id === empresaSalva.id ? { ...e, ...empresaSalva } : e));
+      } else {
+        novas = [empresaSalva, ...prev.filter((e) => e.cnpj !== empresaSalva.cnpj)];
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
+        window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+      } catch {}
+      return novas;
+    });
+
     if (empresaEmEdicao) {
-      // Edição
-      setEmpresas((prev) =>
-        prev.map((e) => (e.id === empresaSalva.id ? { ...e, ...empresaSalva } : e))
-      );
       setSucessoMsg(`Empresa "${empresaSalva.razao_social}" atualizada com sucesso!`);
     } else {
-      // Criação
-      setEmpresas((prev) => [empresaSalva, ...prev]);
       setSucessoMsg(`Empresa "${empresaSalva.razao_social}" cadastrada com sucesso!`);
     }
     setTimeout(() => setSucessoMsg(null), 5000);
   };
 
-  const handleRemoverEmpresa = (id: string, razao: string) => {
+  const handleRemoverEmpresa = async (id: string, razao: string) => {
     if (confirm(`Deseja inativar a empresa "${razao}"?`)) {
-      setEmpresas((prev) => prev.filter((e) => e.id !== id));
+      setEmpresas((prev) => {
+        const novas = prev.filter((e) => e.id !== id);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
+          window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+        } catch {}
+        return novas;
+      });
+
+      try {
+        await api.delete(`/empresas/${id}`);
+      } catch {}
+
       setSucessoMsg(`Empresa "${razao}" inativada com sucesso.`);
       setTimeout(() => setSucessoMsg(null), 4000);
     }

@@ -2,6 +2,12 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../config/database.js';
 import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
+import {
+  getLocalEmpresas,
+  saveLocalEmpresa,
+  updateLocalEmpresa,
+  deleteLocalEmpresa,
+} from './local-empresas.store.js';
 
 export function registerRoutes(app: FastifyInstance) {
   // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS)
@@ -137,36 +143,21 @@ export function registerRoutes(app: FastifyInstance) {
   });
 
   // 1. EMPRESAS E CERTIFICADOS
-  app.get('/api/empresas', async (request: FastifyRequest) => {
+  app.get('/api/empresas', async () => {
     try {
       const empresas = await prisma.empresa.findMany({
         where: { deleted_at: null },
         include: { certificados: { where: { deleted_at: null } } },
       });
-      return { success: true, data: empresas };
+      if (empresas && empresas.length > 0) {
+        return { success: true, data: empresas };
+      }
+      return { success: true, data: getLocalEmpresas() };
     } catch {
-      // Fallback gracioso para ambiente offline do banco
+      // Fallback resiliente com armazenamento local persistente em arquivo
       return {
         success: true,
-        data: [
-          {
-            id: (request as any).empresaId || '123e4567-e89b-12d3-a456-426614174000',
-            razao_social: 'Mega Tech Engenharia & Suprimentos LTDA',
-            nome_fantasia: 'Mega Tech Soluções Públicas',
-            cnpj: '12.345.678/0001-90',
-            porte: 'DEMAIS',
-            regime_tributario: 'Lucro Presumido',
-            ativo: true,
-            certificados: [
-              {
-                id: 'cert-001',
-                nome_identificacao: 'Certificado A1 Matriz 2026/2027',
-                data_validade: '2027-11-14',
-                ativo: true,
-              },
-            ],
-          },
-        ],
+        data: getLocalEmpresas(),
       };
     }
   });
@@ -209,18 +200,16 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: novaEmpresa as any,
       });
 
+      // Sincroniza também no armazenamento local resiliente
+      saveLocalEmpresa(novaEmpresa);
+
       return reply.status(201).send({ success: true, data: novaEmpresa });
     } catch {
-      // Retorno resiliente caso o túnel SSH com a VPS esteja fechado momentaneamente
-      const mockId = `emp-${Date.now()}`;
+      // Grava no armazenamento local persistente para NUNCA perder dados do usuário
+      const salvaLocal = saveLocalEmpresa(data);
       return reply.status(201).send({
         success: true,
-        data: {
-          id: mockId,
-          ...data,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
+        data: salvaLocal,
       });
     }
   });
@@ -271,11 +260,14 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: empresaAtualizada as any,
       });
 
+      updateLocalEmpresa(id, empresaAtualizada);
+
       return { success: true, data: empresaAtualizada };
     } catch {
+      const atualizadaLocal = updateLocalEmpresa(id, data);
       return {
         success: true,
-        data: {
+        data: atualizadaLocal || {
           id,
           ...data,
           updated_at: new Date().toISOString(),
@@ -303,8 +295,11 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: empresaDeletada as any,
       });
 
+      deleteLocalEmpresa(id);
+
       return { success: true, message: 'Empresa inativada com sucesso.' };
     } catch {
+      deleteLocalEmpresa(id);
       return { success: true, message: 'Empresa inativada com sucesso (modo local).' };
     }
   });
