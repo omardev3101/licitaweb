@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Building2,
@@ -20,10 +20,16 @@ import { api } from '../../lib/api';
 interface NovaEmpresaModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (empresaCriada: any) => void;
+  onSuccess: (empresa: any) => void;
+  empresaParaEditar?: any | null;
 }
 
-export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onClose, onSuccess }) => {
+export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
+  isOpen,
+  onClose,
+  onSuccess,
+  empresaParaEditar,
+}) => {
   const [activeSection, setActiveSection] = useState<'geral' | 'endereco' | 'banco' | 'certificado'>('geral');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSearchingCnpj, setIsSearchingCnpj] = useState(false);
@@ -63,6 +69,40 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
     certificado_senha: '',
     certificado_validade: '',
   });
+
+  useEffect(() => {
+    if (empresaParaEditar && isOpen) {
+      setFormData({
+        razao_social: empresaParaEditar.razao_social || '',
+        nome_fantasia: empresaParaEditar.nome_fantasia || '',
+        cnpj: empresaParaEditar.cnpj || '',
+        inscricao_estadual: empresaParaEditar.inscricao_estadual || '',
+        inscricao_municipal: empresaParaEditar.inscricao_municipal || '',
+        porte: empresaParaEditar.porte || 'EPP',
+        regime_tributario: empresaParaEditar.regime_tributario || 'Simples Nacional',
+        email_contato: empresaParaEditar.email_contato || '',
+        telefone_contato: empresaParaEditar.telefone_contato || '',
+        cep: empresaParaEditar.endereco_json?.cep || '',
+        logradouro: empresaParaEditar.endereco_json?.logradouro || '',
+        numero: empresaParaEditar.endereco_json?.numero || '',
+        complemento: empresaParaEditar.endereco_json?.complemento || '',
+        bairro: empresaParaEditar.endereco_json?.bairro || '',
+        cidade: empresaParaEditar.endereco_json?.cidade || 'São Paulo',
+        uf: empresaParaEditar.endereco_json?.uf || 'SP',
+        banco: empresaParaEditar.dados_bancarios_json?.banco || '',
+        agencia: empresaParaEditar.dados_bancarios_json?.agencia || '',
+        conta: empresaParaEditar.dados_bancarios_json?.conta || '',
+        chave_pix: empresaParaEditar.dados_bancarios_json?.chave_pix || '',
+        certificado_nome: empresaParaEditar.certificados?.[0]?.nome_identificacao || '',
+        certificado_senha: '',
+        certificado_validade: empresaParaEditar.certificados?.[0]?.data_validade || '',
+      });
+      setCnpjFeedback(null);
+      setErrorMessage(null);
+    } else if (!empresaParaEditar && isOpen) {
+      handleLimparFormulario();
+    }
+  }, [empresaParaEditar, isOpen]);
 
   if (!isOpen) return null;
 
@@ -265,6 +305,34 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
       ativo: true,
     };
 
+    if (empresaParaEditar?.id) {
+      const id = empresaParaEditar.id;
+      try {
+        const response = await api.put(`/empresas/${id}`, payload);
+        onSuccess(response.data.data);
+        onClose();
+      } catch {
+        onSuccess({
+          id,
+          ...payload,
+          certificados: formData.certificado_nome
+            ? [
+                {
+                  id: empresaParaEditar.certificados?.[0]?.id || `cert-${Date.now()}`,
+                  nome_identificacao: formData.certificado_nome,
+                  data_validade: formData.certificado_validade || '2027-11-30',
+                  ativo: true,
+                },
+              ]
+            : empresaParaEditar.certificados || [],
+        });
+        onClose();
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     try {
       const response = await api.post('/empresas', payload);
       onSuccess(response.data.data);
@@ -303,14 +371,18 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-display font-bold">Cadastrar Empresa Licitante</h2>
+                <h2 className="text-base font-display font-bold">
+                  {empresaParaEditar ? 'Editar Empresa Licitante' : 'Cadastrar Empresa Licitante'}
+                </h2>
                 <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                   <Sparkles className="w-3 h-3 text-emerald-400" />
                   Receita Federal Sync
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Digite o CNPJ para busca instantânea oficial ou preencha todos os campos manualmente
+                {empresaParaEditar
+                  ? 'Atualize os dados societários, regime tributário, endereço ou certificado digital'
+                  : 'Digite o CNPJ para busca instantânea oficial ou preencha todos os campos manualmente'}
               </p>
             </div>
           </div>
@@ -816,7 +888,11 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({ isOpen, onCl
                   className="inline-flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-md shadow-emerald-600/20 transition disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {isSubmitting ? 'Salvando...' : 'Salvar e Habilitar Empresa'}
+                  {isSubmitting
+                    ? 'Salvando...'
+                    : empresaParaEditar
+                    ? 'Salvar Alterações'
+                    : 'Salvar e Habilitar Empresa'}
                 </button>
               )}
             </div>

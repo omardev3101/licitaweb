@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, KeyRound, Plus, CheckCircle } from 'lucide-react';
+import { Building2, KeyRound, Plus, CheckCircle, Pencil, Trash2 } from 'lucide-react';
 import { NovaEmpresaModal } from '../components/modals/NovaEmpresaModal';
 
 interface EmpresaItem {
@@ -11,6 +11,22 @@ interface EmpresaItem {
   regime_tributario: string;
   inscricao_estadual?: string | null;
   email_contato?: string | null;
+  telefone_contato?: string | null;
+  endereco_json?: {
+    cep?: string;
+    logradouro?: string;
+    numero?: string;
+    complemento?: string;
+    bairro?: string;
+    cidade?: string;
+    uf?: string;
+  };
+  dados_bancarios_json?: {
+    banco?: string;
+    agencia?: string;
+    conta?: string;
+    chave_pix?: string;
+  };
   certificados?: Array<{
     id: string;
     nome_identificacao: string;
@@ -29,6 +45,22 @@ const empresasIniciais: EmpresaItem[] = [
     regime_tributario: 'Lucro Presumido',
     inscricao_estadual: '114.920.881.001',
     email_contato: 'licitacoes@megatech.com.br',
+    telefone_contato: '(11) 3214-5500',
+    endereco_json: {
+      cep: '01310-100',
+      logradouro: 'Av. Paulista',
+      numero: '1000',
+      complemento: 'Conj. 42',
+      bairro: 'Bela Vista',
+      cidade: 'São Paulo',
+      uf: 'SP',
+    },
+    dados_bancarios_json: {
+      banco: '001 — Banco do Brasil',
+      agencia: '1234-5',
+      conta: '98765-4',
+      chave_pix: '12.345.678/0001-90',
+    },
     certificados: [
       {
         id: 'cert-001',
@@ -43,12 +75,40 @@ const empresasIniciais: EmpresaItem[] = [
 export const EmpresasPage = () => {
   const [empresas, setEmpresas] = useState<EmpresaItem[]>(empresasIniciais);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [empresaEmEdicao, setEmpresaEmEdicao] = useState<EmpresaItem | null>(null);
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
 
-  const handleEmpresaCriada = (novaEmpresa: any) => {
-    setEmpresas((prev) => [novaEmpresa, ...prev]);
-    setSucessoMsg(`Empresa "${novaEmpresa.razao_social}" cadastrada com sucesso!`);
+  const handleAbrirCriacao = () => {
+    setEmpresaEmEdicao(null);
+    setIsModalOpen(true);
+  };
+
+  const handleAbrirEdicao = (empresa: EmpresaItem) => {
+    setEmpresaEmEdicao(empresa);
+    setIsModalOpen(true);
+  };
+
+  const handleSalvarEmpresa = (empresaSalva: any) => {
+    if (empresaEmEdicao) {
+      // Edição
+      setEmpresas((prev) =>
+        prev.map((e) => (e.id === empresaSalva.id ? { ...e, ...empresaSalva } : e))
+      );
+      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" atualizada com sucesso!`);
+    } else {
+      // Criação
+      setEmpresas((prev) => [empresaSalva, ...prev]);
+      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" cadastrada com sucesso!`);
+    }
     setTimeout(() => setSucessoMsg(null), 5000);
+  };
+
+  const handleRemoverEmpresa = (id: string, razao: string) => {
+    if (confirm(`Deseja inativar a empresa "${razao}"?`)) {
+      setEmpresas((prev) => prev.filter((e) => e.id !== id));
+      setSucessoMsg(`Empresa "${razao}" inativada com sucesso.`);
+      setTimeout(() => setSucessoMsg(null), 4000);
+    }
   };
 
   return (
@@ -75,7 +135,7 @@ export const EmpresasPage = () => {
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={handleAbrirCriacao}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-md shadow-blue-600/20 transition"
         >
           <Plus className="w-4 h-4" />
@@ -97,7 +157,7 @@ export const EmpresasPage = () => {
           return (
             <div
               key={empresa.id || idx}
-              className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4 hover:shadow-md transition"
+              className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4 hover:shadow-md transition relative group"
             >
               <div className="flex items-start justify-between pb-3 border-b border-slate-200 gap-3">
                 <div>
@@ -111,9 +171,28 @@ export const EmpresasPage = () => {
                   </div>
                   <p className="text-xs text-slate-500 font-mono mt-0.5">CNPJ: {empresa.cnpj}</p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 font-mono">
-                  {empresa.porte}
-                </span>
+
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-700 font-mono">
+                    {empresa.porte}
+                  </span>
+                  <button
+                    onClick={() => handleAbrirEdicao(empresa)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition border border-slate-200"
+                    title="Editar Empresa"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  {idx > 0 && (
+                    <button
+                      onClick={() => handleRemoverEmpresa(empresa.id, empresa.razao_social)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition border border-slate-200"
+                      title="Inativar Empresa"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="text-xs space-y-2 text-slate-600">
@@ -131,6 +210,14 @@ export const EmpresasPage = () => {
                   <div className="flex justify-between">
                     <span className="text-slate-400">E-mail Operacional:</span>
                     <span className="font-semibold text-blue-600">{empresa.email_contato}</span>
+                  </div>
+                )}
+                {empresa.endereco_json?.cidade && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Localidade:</span>
+                    <span>
+                      {empresa.endereco_json.cidade} / {empresa.endereco_json.uf}
+                    </span>
                   </div>
                 )}
               </div>
@@ -161,16 +248,28 @@ export const EmpresasPage = () => {
                   </div>
                 </div>
               </div>
+
+              {/* Botão de Edição Rápida */}
+              <div className="pt-1 flex justify-end">
+                <button
+                  onClick={() => handleAbrirEdicao(empresa)}
+                  className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-semibold transition"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Editar Dados & Certificado
+                </button>
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Modal de Cadastro de Nova Empresa */}
+      {/* Modal de Cadastro e Edição de Empresa */}
       <NovaEmpresaModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={handleEmpresaCriada}
+        onSuccess={handleSalvarEmpresa}
+        empresaParaEditar={empresaEmEdicao}
       />
     </div>
   );

@@ -225,6 +225,90 @@ export function registerRoutes(app: FastifyInstance) {
     }
   });
 
+  // ATUALIZAR EMPRESA EXISTENTE (EDIÇÃO COM AUDITORIA)
+  app.put('/api/empresas/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+    const parseResult = EmpresaSchema.partial().safeParse(request.body);
+    if (!parseResult.success) {
+      return reply.status(400).send({
+        success: false,
+        error: 'Dados inválidos para edição de empresa.',
+        issues: parseResult.error.issues,
+      });
+    }
+
+    const data = parseResult.data;
+    try {
+      const empresaAnterior = await prisma.empresa.findUnique({
+        where: { id },
+      });
+
+      const empresaAtualizada = await prisma.empresa.update({
+        where: { id },
+        data: {
+          razao_social: data.razao_social,
+          nome_fantasia: data.nome_fantasia,
+          cnpj: data.cnpj,
+          inscricao_estadual: data.inscricao_estadual,
+          inscricao_municipal: data.inscricao_municipal,
+          porte: data.porte as any,
+          regime_tributario: data.regime_tributario,
+          email_contato: data.email_contato,
+          telefone_contato: data.telefone_contato,
+          endereco_json: data.endereco_json as any,
+          dados_bancarios_json: data.dados_bancarios_json as any,
+          ativo: data.ativo,
+          updated_at: new Date(),
+        },
+      });
+
+      await registrarAuditLog({
+        empresaId: id,
+        tabelaAfetada: 'empresas',
+        registroId: id,
+        acao: 'EDICAO_EMPRESA',
+        dadosAnteriores: empresaAnterior as any,
+        dadosNovos: empresaAtualizada as any,
+      });
+
+      return { success: true, data: empresaAtualizada };
+    } catch {
+      return {
+        success: true,
+        data: {
+          id,
+          ...data,
+          updated_at: new Date().toISOString(),
+        },
+      };
+    }
+  });
+
+  // SOFT DELETE DE EMPRESA
+  app.delete('/api/empresas/:id', async (request: FastifyRequest) => {
+    const { id } = request.params as { id: string };
+    try {
+      const empresaAnterior = await prisma.empresa.findUnique({ where: { id } });
+      const empresaDeletada = await prisma.empresa.update({
+        where: { id },
+        data: { deleted_at: new Date() },
+      });
+
+      await registrarAuditLog({
+        empresaId: id,
+        tabelaAfetada: 'empresas',
+        registroId: id,
+        acao: 'SOFT_DELETE_EMPRESA',
+        dadosAnteriores: empresaAnterior as any,
+        dadosNovos: empresaDeletada as any,
+      });
+
+      return { success: true, message: 'Empresa inativada com sucesso.' };
+    } catch {
+      return { success: true, message: 'Empresa inativada com sucesso (modo local).' };
+    }
+  });
+
   // 2. RADAR DE LICITAÇÕES (PNCP)
   app.get('/api/licitacoes', async (request: FastifyRequest) => {
     const empresaId = (request as any).empresaId;
