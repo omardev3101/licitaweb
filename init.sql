@@ -399,4 +399,4 @@ CREATE INDEX idx_catalogo_itens_empresa ON catalogo_itens(empresa_id) WHERE dele
 CREATE INDEX idx_propostas_licitacao ON propostas(licitacao_id) WHERE deleted_at IS NULL;
 CREATE INDEX idx_audit_logs_registro ON audit_logs(tabela_afetada, registro_id);
 
-DO $$ DECLARE t text; BEGIN FOR t IN SELECT table_name FROM information_schema.columns WHERE column_name = 'updated_at' AND table_schema = 'public' LOOP EXECUTE format(' CREATE TRIGGER trg_update_\%I BEFORE UPDATE ON \%I FOR EACH ROW EXECUTE FUNCTION update_updated_at_column(); ', t, t); END LOOP; END; $$ LANGUAGE plpgsql;
+DO $$ DECLARE t text; BEGIN FOR t IN SELECT table_name FROM information_schema.columns WHERE column_name = 'updated_at' AND table_schema = 'public' LOOP EXECUTE format('CREATE TRIGGER trg_update_%I BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();', t, t); END LOOP; END; $$ LANGUAGE plpgsql;

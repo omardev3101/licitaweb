@@ -89,33 +89,20 @@ export const EmpresasPage = () => {
     return empresasIniciais;
   });
 
-  // Sincroniza com o backend API ao carregar a página
+  // Carrega empresas diretamente do PostgreSQL na VPS ao inicializar
   useEffect(() => {
     async function carregarEmpresas() {
       try {
         const res = await api.get('/empresas');
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
-          setEmpresas((prev) => {
-            const backendList: EmpresaItem[] = res.data.data;
-            const backendCnpjs = new Set(backendList.map((e) => e.cnpj.replace(/\D/g, '')));
-            
-            // Preserva empresas locais que ainda não estejam no backend
-            const mescladas = [...backendList];
-            for (const p of prev) {
-              const limpo = p.cnpj.replace(/\D/g, '');
-              if (!backendCnpjs.has(limpo)) {
-                mescladas.push(p);
-              }
-            }
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(mescladas));
-              window.dispatchEvent(new Event('licitaweb:empresas_updated'));
-            } catch {}
-            return mescladas;
-          });
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          setEmpresas(res.data.data);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data.data));
+            window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+          } catch {}
         }
-      } catch {
-        // Modo offline: usa localStorage existente
+      } catch (err) {
+        console.error('Erro ao buscar empresas do PostgreSQL da VPS:', err);
       }
     }
     carregarEmpresas();
@@ -153,7 +140,7 @@ export const EmpresasPage = () => {
       if (empresaEmEdicao) {
         novas = prev.map((e) => (e.id === empresaSalva.id ? { ...e, ...empresaSalva } : e));
       } else {
-        novas = [empresaSalva, ...prev.filter((e) => e.cnpj !== empresaSalva.cnpj)];
+        novas = [empresaSalva, ...prev.filter((e) => e.id !== empresaSalva.id)];
       }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
@@ -163,30 +150,30 @@ export const EmpresasPage = () => {
     });
 
     if (empresaEmEdicao) {
-      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" atualizada com sucesso!`);
+      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" atualizada com sucesso no banco de dados da VPS!`);
     } else {
-      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" cadastrada com sucesso!`);
+      setSucessoMsg(`Empresa "${empresaSalva.razao_social}" gravada com sucesso no PostgreSQL da VPS!`);
     }
     setTimeout(() => setSucessoMsg(null), 5000);
   };
 
   const handleRemoverEmpresa = async (id: string, razao: string) => {
-    if (confirm(`Deseja inativar a empresa "${razao}"?`)) {
-      setEmpresas((prev) => {
-        const novas = prev.filter((e) => e.id !== id);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
-          window.dispatchEvent(new Event('licitaweb:empresas_updated'));
-        } catch {}
-        return novas;
-      });
-
+    if (confirm(`Deseja inativar a empresa "${razao}" no banco de dados da VPS?`)) {
       try {
         await api.delete(`/empresas/${id}`);
-      } catch {}
-
-      setSucessoMsg(`Empresa "${razao}" inativada com sucesso.`);
-      setTimeout(() => setSucessoMsg(null), 4000);
+        setEmpresas((prev) => {
+          const novas = prev.filter((e) => e.id !== id);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
+            window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+          } catch {}
+          return novas;
+        });
+        setSucessoMsg(`Empresa "${razao}" inativada com sucesso no PostgreSQL.`);
+        setTimeout(() => setSucessoMsg(null), 4000);
+      } catch {
+        alert('Falha ao inativar empresa no banco de dados da VPS.');
+      }
     }
   };
 

@@ -2,12 +2,6 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../config/database.js';
 import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
-import {
-  getLocalEmpresas,
-  saveLocalEmpresa,
-  updateLocalEmpresa,
-  deleteLocalEmpresa,
-} from './local-empresas.store.js';
 
 export function registerRoutes(app: FastifyInstance) {
   // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS)
@@ -142,27 +136,27 @@ export function registerRoutes(app: FastifyInstance) {
     });
   });
 
-  // 1. EMPRESAS E CERTIFICADOS
+  // 1. EMPRESAS E CERTIFICADOS (POSTGRESQL DIRETO NA VPS)
   app.get('/api/empresas', async () => {
     try {
       const empresas = await prisma.empresa.findMany({
         where: { deleted_at: null },
-        include: { certificados: { where: { deleted_at: null } } },
+        include: {
+          certificados: {
+            where: { deleted_at: null },
+            orderBy: { created_at: 'desc' },
+          },
+        },
+        orderBy: { created_at: 'desc' },
       });
-      if (empresas && empresas.length > 0) {
-        return { success: true, data: empresas };
-      }
-      return { success: true, data: getLocalEmpresas() };
-    } catch {
-      // Fallback resiliente com armazenamento local persistente em arquivo
-      return {
-        success: true,
-        data: getLocalEmpresas(),
-      };
+      return { success: true, data: empresas };
+    } catch (err: any) {
+      app.log.error(err, '[GET /api/empresas] Erro ao consultar PostgreSQL na VPS');
+      throw err;
     }
   });
 
-  // CRIAR NOVA EMPRESA
+  // CRIAR NOVA EMPRESA NO POSTGRESQL DA VPS
   app.post('/api/empresas', async (request: FastifyRequest, reply: FastifyReply) => {
     const parseResult = EmpresaSchema.safeParse(request.body);
     if (!parseResult.success) {
@@ -174,7 +168,10 @@ export function registerRoutes(app: FastifyInstance) {
     }
 
     const data = parseResult.data;
+    const rawBody = request.body as any;
+
     try {
+      // 1. Grava a empresa na tabela empresas do PostgreSQL
       const novaEmpresa = await prisma.empresa.create({
         data: {
           razao_social: data.razao_social,
@@ -192,6 +189,23 @@ export function registerRoutes(app: FastifyInstance) {
         },
       });
 
+      // 2. Se houver dados ou arquivo de Certificado A1 (.pfx), grava na tabela certificados_digitais
+      if (rawBody.certificado_nome || rawBody.arquivo_pfx_nome || rawBody.arquivo_pfx_base64) {
+        await prisma.certificadoDigital.create({
+          data: {
+            empresa_id: novaEmpresa.id,
+            nome_identificacao: rawBody.certificado_nome || rawBody.arquivo_pfx_nome || 'Certificado A1 Matriz',
+            arquivo_storage_url: rawBody.arquivo_pfx_nome
+              ? `s3://licitaweb-docs/certificados/${novaEmpresa.id}/${rawBody.arquivo_pfx_nome}`
+              : `s3://licitaweb-docs/certificados/${novaEmpresa.id}/certificado-a1.pfx`,
+            senha_criptografada: rawBody.certificado_senha || 'vault:enc:default',
+            data_validade: rawBody.certificado_validade ? new Date(rawBody.certificado_validade) : new Date('2027-11-30'),
+            ativo: true,
+          },
+        });
+      }
+
+      // 3. Registra auditoria imutável na tabela audit_logs
       await registrarAuditLog({
         empresaId: novaEmpresa.id,
         tabelaAfetada: 'empresas',
@@ -200,21 +214,23 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: novaEmpresa as any,
       });
 
-      // Sincroniza também no armazenamento local resiliente
-      saveLocalEmpresa(novaEmpresa);
+      // Retorna a empresa com os certificados recém-gravados
+      const empresaCriadaCompleta = await prisma.empresa.findUnique({
+        where: { id: novaEmpresa.id },
+        include: { certificados: { where: { deleted_at: null } } },
+      });
 
-      return reply.status(201).send({ success: true, data: novaEmpresa });
-    } catch {
-      // Grava no armazenamento local persistente para NUNCA perder dados do usuário
-      const salvaLocal = saveLocalEmpresa(data);
-      return reply.status(201).send({
-        success: true,
-        data: salvaLocal,
+      return reply.status(201).send({ success: true, data: empresaCriadaCompleta });
+    } catch (err: any) {
+      app.log.error(err, '[POST /api/empresas] Erro ao gravar empresa no PostgreSQL');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao gravar empresa no PostgreSQL da VPS: ${err.message || err}`,
       });
     }
   });
 
-  // ATUALIZAR EMPRESA EXISTENTE (EDIÇÃO COM AUDITORIA)
+  // ATUALIZAR EMPRESA EXISTENTE NO POSTGRESQL (EDIÇÃO COM AUDITORIA)
   app.put('/api/empresas/:id', async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     const parseResult = EmpresaSchema.partial().safeParse(request.body);
@@ -227,10 +243,17 @@ export function registerRoutes(app: FastifyInstance) {
     }
 
     const data = parseResult.data;
+    const rawBody = request.body as any;
+
     try {
       const empresaAnterior = await prisma.empresa.findUnique({
         where: { id },
+        include: { certificados: true },
       });
+
+      if (!empresaAnterior) {
+        return reply.status(404).send({ success: false, error: 'Empresa não encontrada no PostgreSQL.' });
+      }
 
       const empresaAtualizada = await prisma.empresa.update({
         where: { id },
@@ -251,6 +274,39 @@ export function registerRoutes(app: FastifyInstance) {
         },
       });
 
+      // Atualiza ou insere certificado caso fornecido
+      if (rawBody.certificado_nome || rawBody.arquivo_pfx_nome) {
+        const certExistente = await prisma.certificadoDigital.findFirst({
+          where: { empresa_id: id, deleted_at: null },
+        });
+
+        if (certExistente) {
+          await prisma.certificadoDigital.update({
+            where: { id: certExistente.id },
+            data: {
+              nome_identificacao: rawBody.certificado_nome || rawBody.arquivo_pfx_nome || certExistente.nome_identificacao,
+              arquivo_storage_url: rawBody.arquivo_pfx_nome
+                ? `s3://licitaweb-docs/certificados/${id}/${rawBody.arquivo_pfx_nome}`
+                : certExistente.arquivo_storage_url,
+              senha_criptografada: rawBody.certificado_senha || certExistente.senha_criptografada,
+              data_validade: rawBody.certificado_validade ? new Date(rawBody.certificado_validade) : certExistente.data_validade,
+              updated_at: new Date(),
+            },
+          });
+        } else {
+          await prisma.certificadoDigital.create({
+            data: {
+              empresa_id: id,
+              nome_identificacao: rawBody.certificado_nome || rawBody.arquivo_pfx_nome || 'Certificado A1 Matriz',
+              arquivo_storage_url: `s3://licitaweb-docs/certificados/${id}/${rawBody.arquivo_pfx_nome || 'certificado-a1.pfx'}`,
+              senha_criptografada: rawBody.certificado_senha || 'vault:enc:default',
+              data_validade: rawBody.certificado_validade ? new Date(rawBody.certificado_validade) : new Date('2027-11-30'),
+              ativo: true,
+            },
+          });
+        }
+      }
+
       await registrarAuditLog({
         empresaId: id,
         tabelaAfetada: 'empresas',
@@ -260,27 +316,30 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: empresaAtualizada as any,
       });
 
-      updateLocalEmpresa(id, empresaAtualizada);
+      const completa = await prisma.empresa.findUnique({
+        where: { id },
+        include: { certificados: { where: { deleted_at: null } } },
+      });
 
-      return { success: true, data: empresaAtualizada };
-    } catch {
-      const atualizadaLocal = updateLocalEmpresa(id, data);
-      return {
-        success: true,
-        data: atualizadaLocal || {
-          id,
-          ...data,
-          updated_at: new Date().toISOString(),
-        },
-      };
+      return { success: true, data: completa };
+    } catch (err: any) {
+      app.log.error(err, '[PUT /api/empresas/:id] Erro ao atualizar empresa no PostgreSQL');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao atualizar empresa no PostgreSQL: ${err.message || err}`,
+      });
     }
   });
 
-  // SOFT DELETE DE EMPRESA
-  app.delete('/api/empresas/:id', async (request: FastifyRequest) => {
+  // SOFT DELETE DE EMPRESA NO POSTGRESQL
+  app.delete('/api/empresas/:id', async (request: FastifyRequest, reply: FastifyReply) => {
     const { id } = request.params as { id: string };
     try {
       const empresaAnterior = await prisma.empresa.findUnique({ where: { id } });
+      if (!empresaAnterior) {
+        return reply.status(404).send({ success: false, error: 'Empresa não encontrada no banco.' });
+      }
+
       const empresaDeletada = await prisma.empresa.update({
         where: { id },
         data: { deleted_at: new Date() },
@@ -295,12 +354,13 @@ export function registerRoutes(app: FastifyInstance) {
         dadosNovos: empresaDeletada as any,
       });
 
-      deleteLocalEmpresa(id);
-
-      return { success: true, message: 'Empresa inativada com sucesso.' };
-    } catch {
-      deleteLocalEmpresa(id);
-      return { success: true, message: 'Empresa inativada com sucesso (modo local).' };
+      return { success: true, message: 'Empresa inativada com sucesso no PostgreSQL.' };
+    } catch (err: any) {
+      app.log.error(err, '[DELETE /api/empresas/:id] Erro ao inativar empresa no PostgreSQL');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao inativar empresa no PostgreSQL: ${err.message || err}`,
+      });
     }
   });
 

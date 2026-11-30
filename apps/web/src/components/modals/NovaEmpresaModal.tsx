@@ -375,25 +375,16 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
       const id = empresaParaEditar.id;
       try {
         const response = await api.put(`/empresas/${id}`, payload);
-        onSuccess(response.data.data);
-        onClose();
-      } catch {
-        onSuccess({
-          id,
-          ...payload,
-          certificados: formData.certificado_nome || arquivoPfxNome
-            ? [
-                {
-                  id: empresaParaEditar.certificados?.[0]?.id || `cert-${Date.now()}`,
-                  nome_identificacao: formData.certificado_nome || arquivoPfxNome || 'Certificado A1',
-                  data_validade: formData.certificado_validade || '2027-11-30',
-                  arquivo_nome: arquivoPfxNome,
-                  ativo: true,
-                },
-              ]
-            : empresaParaEditar.certificados || [],
-        });
-        onClose();
+        if (response.data?.success) {
+          onSuccess(response.data.data);
+          onClose();
+        } else {
+          setErrorMessage(response.data?.error || 'Erro ao atualizar empresa no PostgreSQL.');
+        }
+      } catch (err: any) {
+        console.error('Erro ao atualizar empresa no banco:', err);
+        const msg = err.response?.data?.error || 'Falha ao atualizar empresa no banco PostgreSQL da VPS.';
+        setErrorMessage(msg);
       } finally {
         setIsSubmitting(false);
       }
@@ -402,26 +393,16 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
 
     try {
       const response = await api.post('/empresas', payload);
-      onSuccess(response.data.data);
-      onClose();
-    } catch {
-      const mockCriada = {
-        id: `emp-${Date.now()}`,
-        ...payload,
-        certificados: formData.certificado_nome || arquivoPfxNome
-          ? [
-              {
-                id: `cert-${Date.now()}`,
-                nome_identificacao: formData.certificado_nome || arquivoPfxNome || 'Certificado A1',
-                data_validade: formData.certificado_validade || '2027-11-30',
-                arquivo_nome: arquivoPfxNome,
-                ativo: true,
-              },
-            ]
-          : [],
-      };
-      onSuccess(mockCriada);
-      onClose();
+      if (response.data?.success) {
+        onSuccess(response.data.data);
+        onClose();
+      } else {
+        setErrorMessage(response.data?.error || 'Erro ao cadastrar empresa no PostgreSQL.');
+      }
+    } catch (err: any) {
+      console.error('Erro ao cadastrar empresa no banco:', err);
+      const msg = err.response?.data?.error || 'Falha ao salvar empresa no banco PostgreSQL da VPS.';
+      setErrorMessage(msg);
     } finally {
       setIsSubmitting(false);
     }
