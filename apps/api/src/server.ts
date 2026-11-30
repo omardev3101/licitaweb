@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import dotenv from 'dotenv';
 import { MultiEmpresaHeaderSchema } from '@licitaweb/shared';
+import { registerRoutes } from './modules/routes.js';
 
 dotenv.config();
 
@@ -48,6 +49,9 @@ app.addHook('preHandler', async (request, reply) => {
   // Anexa o ID da empresa no request para uso nos módulos
   (request as any).empresaId = parseResult.data['x-empresa-id'];
 });
+
+// Registra rotas de negócio
+registerRoutes(app);
 
 const PORT = Number(process.env.PORT || 3001);
 const HOST = process.env.HOST || '0.0.0.0';
