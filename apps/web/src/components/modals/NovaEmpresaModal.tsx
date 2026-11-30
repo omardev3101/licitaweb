@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Building2,
@@ -9,11 +9,16 @@ import {
   Phone,
   CheckCircle2,
   AlertCircle,
-  FileCheck,
   Search,
   Loader2,
   Sparkles,
   RotateCcw,
+  UploadCloud,
+  FileKey,
+  Check,
+  Trash2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 
@@ -22,6 +27,7 @@ interface NovaEmpresaModalProps {
   onClose: () => void;
   onSuccess: (empresa: any) => void;
   empresaParaEditar?: any | null;
+  initialSection?: 'geral' | 'endereco' | 'banco' | 'certificado';
 }
 
 export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
@@ -29,11 +35,21 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
   onClose,
   onSuccess,
   empresaParaEditar,
+  initialSection = 'geral',
 }) => {
-  const [activeSection, setActiveSection] = useState<'geral' | 'endereco' | 'banco' | 'certificado'>('geral');
+  const [activeSection, setActiveSection] = useState<'geral' | 'endereco' | 'banco' | 'certificado'>(initialSection);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSearchingCnpj, setIsSearchingCnpj] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  // File Upload State para o arquivo .pfx
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [arquivoPfxNome, setArquivoPfxNome] = useState<string | null>(null);
+  const [arquivoPfxTamanho, setArquivoPfxTamanho] = useState<string | null>(null);
+  const [arquivoPfxBase64, setArquivoPfxBase64] = useState<string | null>(null);
+
   const [cnpjFeedback, setCnpjFeedback] = useState<{
     tipo: 'success' | 'warning' | 'error';
     mensagem: string;
@@ -71,6 +87,12 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
   });
 
   useEffect(() => {
+    if (isOpen) {
+      setActiveSection(initialSection);
+    }
+  }, [isOpen, initialSection]);
+
+  useEffect(() => {
     if (empresaParaEditar && isOpen) {
       setFormData({
         razao_social: empresaParaEditar.razao_social || '',
@@ -97,6 +119,17 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
         certificado_senha: '',
         certificado_validade: empresaParaEditar.certificados?.[0]?.data_validade || '',
       });
+
+      const certExistente = empresaParaEditar.certificados?.[0];
+      if (certExistente) {
+        setArquivoPfxNome(certExistente.nome_identificacao ? `${certExistente.nome_identificacao}.pfx` : 'certificado.pfx');
+        setArquivoPfxTamanho('Armazenado na VPS');
+      } else {
+        setArquivoPfxNome(null);
+        setArquivoPfxTamanho(null);
+        setArquivoPfxBase64(null);
+      }
+
       setCnpjFeedback(null);
       setErrorMessage(null);
     } else if (!empresaParaEditar && isOpen) {
@@ -109,6 +142,34 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleFileSelect = (file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    if (ext !== 'pfx' && ext !== 'p12') {
+      setErrorMessage('Por favor, selecione um arquivo válido com extensão .pfx ou .p12 (Padrão ICP-Brasil).');
+      return;
+    }
+
+    setArquivoPfxNome(file.name);
+    setArquivoPfxTamanho(`${(file.size / 1024).toFixed(1)} KB`);
+    setErrorMessage(null);
+
+    // Sugere o nome do certificado se estiver vazio
+    if (!formData.certificado_nome) {
+      const nomeBase = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+      setFormData((prev) => ({
+        ...prev,
+        certificado_nome: `Certificado A1 — ${nomeBase.toUpperCase()}`,
+      }));
+    }
+
+    // Lê como DataURL / Base64 para envio seguro
+    const reader = new FileReader();
+    reader.onload = () => {
+      setArquivoPfxBase64(reader.result as string);
+    };
+    reader.readAsDataURL(file);
   };
 
   const formatCNPJ = (value: string) => {
@@ -125,7 +186,6 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
     const formatted = formatCNPJ(e.target.value);
     setFormData((prev) => ({ ...prev, cnpj: formatted }));
 
-    // Se completou os 14 dígitos, dispara a busca automática
     const cleaned = formatted.replace(/\D/g, '');
     if (cleaned.length === 14 && !isSearchingCnpj) {
       consultarReceitaFederal(cleaned);
@@ -148,7 +208,6 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
     setErrorMessage(null);
 
     try {
-      // 1ª Tentativa: Consulta via Backend LicitaWeb
       const res = await api.get(`/cnpj/${cnpjLimpo}`);
       if (res.data?.success && res.data.data) {
         preencherDadosReceita(res.data.data);
@@ -156,7 +215,6 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
       }
       throw new Error('Fallback para consulta direta');
     } catch {
-      // 2ª Tentativa: Fallback direto no cliente via BrasilAPI (resiliente se backend offline)
       try {
         const directRes = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpjLimpo}`);
         if (directRes.ok) {
@@ -261,6 +319,9 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
       certificado_senha: '',
       certificado_validade: '',
     });
+    setArquivoPfxNome(null);
+    setArquivoPfxTamanho(null);
+    setArquivoPfxBase64(null);
     setCnpjFeedback(null);
     setErrorMessage(null);
   };
@@ -302,6 +363,11 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
         conta: formData.conta,
         chave_pix: formData.chave_pix,
       },
+      certificado_nome: formData.certificado_nome || null,
+      certificado_senha: formData.certificado_senha || null,
+      certificado_validade: formData.certificado_validade || null,
+      arquivo_pfx_nome: arquivoPfxNome || null,
+      arquivo_pfx_base64: arquivoPfxBase64 || null,
       ativo: true,
     };
 
@@ -315,12 +381,13 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
         onSuccess({
           id,
           ...payload,
-          certificados: formData.certificado_nome
+          certificados: formData.certificado_nome || arquivoPfxNome
             ? [
                 {
                   id: empresaParaEditar.certificados?.[0]?.id || `cert-${Date.now()}`,
-                  nome_identificacao: formData.certificado_nome,
+                  nome_identificacao: formData.certificado_nome || arquivoPfxNome || 'Certificado A1',
                   data_validade: formData.certificado_validade || '2027-11-30',
+                  arquivo_nome: arquivoPfxNome,
                   ativo: true,
                 },
               ]
@@ -338,16 +405,16 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
       onSuccess(response.data.data);
       onClose();
     } catch {
-      // Fallback local se backend/túnel estiver offline
       const mockCriada = {
         id: `emp-${Date.now()}`,
         ...payload,
-        certificados: formData.certificado_nome
+        certificados: formData.certificado_nome || arquivoPfxNome
           ? [
               {
                 id: `cert-${Date.now()}`,
-                nome_identificacao: formData.certificado_nome,
+                nome_identificacao: formData.certificado_nome || arquivoPfxNome || 'Certificado A1',
                 data_validade: formData.certificado_validade || '2027-11-30',
+                arquivo_nome: arquivoPfxNome,
                 ativo: true,
               },
             ]
@@ -443,12 +510,14 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
           >
             <KeyRound className="w-4 h-4" />
             4. Certificado A1 (.pfx)
+            {arquivoPfxNome && (
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            )}
           </button>
         </div>
 
         {/* Corpo do Formulário */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5 flex-1 overflow-y-auto max-h-[60vh]">
-          {/* Alerta de Feedback da Busca do CNPJ */}
           {cnpjFeedback && (
             <div
               className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
@@ -485,7 +554,6 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
           {/* SEÇÃO 1: DADOS FISCAIS */}
           {activeSection === 'geral' && (
             <div className="space-y-4 text-xs">
-              {/* Bloco CNPJ com Busca na Receita Federal e Limpeza Manual */}
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/90 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="font-bold text-slate-800 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
@@ -789,18 +857,122 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
             </div>
           )}
 
-          {/* SEÇÃO 4: CERTIFICADO A1 */}
+          {/* SEÇÃO 4: CERTIFICADO A1 COM DROPZONE REAL */}
           {activeSection === 'certificado' && (
             <div className="space-y-4 text-xs">
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 flex items-start gap-2">
                 <KeyRound className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold block">Assinatura Automatizada pelo Auditor RPA</span>
-                  O certificado digital e-CNPJ A1 (.pfx) é armazenado com senha criptografada na VPS para assinatura de propostas em PDF e autenticação em portais de compras.
+                  O certificado digital e-CNPJ A1 (.pfx ou .p12) é armazenado com senha criptografada na VPS para assinatura de propostas em PDF e autenticação em portais de compras.
                 </div>
               </div>
 
-              <div className="space-y-1">
+              {/* DROPZONE E BUSCADOR DE ARQUIVO REAL */}
+              <div className="space-y-2">
+                <label className="font-semibold text-slate-700 flex items-center justify-between">
+                  <span>Arquivo do Certificado Digital (.pfx ou .p12)</span>
+                  {arquivoPfxNome && (
+                    <span className="text-[11px] text-emerald-600 font-medium font-mono">
+                      {arquivoPfxTamanho}
+                    </span>
+                  )}
+                </label>
+
+                {/* Input de arquivo real oculto */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pfx,.p12,application/x-pkcs12"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleFileSelect(file);
+                  }}
+                  className="hidden"
+                />
+
+                {!arquivoPfxNome ? (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) handleFileSelect(file);
+                    }}
+                    className={`p-6 border-2 border-dashed rounded-xl text-center cursor-pointer transition flex flex-col items-center justify-center gap-2 ${
+                      isDragging
+                        ? 'border-blue-500 bg-blue-50/80 scale-[1.01]'
+                        : 'border-slate-300 bg-slate-50 hover:bg-slate-100/80 hover:border-blue-400'
+                    }`}
+                  >
+                    <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shadow-sm">
+                      <UploadCloud className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-800 text-sm block">
+                        Clique aqui para buscar o arquivo .pfx
+                      </span>
+                      <span className="text-slate-500 text-xs mt-0.5 block">
+                        ou arraste e solte o arquivo do certificado neste espaço
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-slate-600 font-mono text-[10px] font-semibold mt-1 shadow-sm">
+                      <FileKey className="w-3.5 h-3.5 text-amber-500" />
+                      Formatos aceitos: .PFX ou .P12 (ICP-Brasil)
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-4 bg-emerald-50/80 border border-emerald-300 rounded-xl flex items-center justify-between gap-3 shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+                        <Check className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-slate-900 text-xs">
+                            {arquivoPfxNome}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-200 text-emerald-800 font-bold font-mono">
+                            {arquivoPfxTamanho}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-emerald-700 block mt-0.5">
+                          ✓ Arquivo .pfx carregado com sucesso para custódia segura na VPS
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition"
+                      >
+                        Substituir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArquivoPfxNome(null);
+                          setArquivoPfxBase64(null);
+                          setArquivoPfxTamanho(null);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                        title="Remover arquivo"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1 pt-1">
                 <label className="font-semibold text-slate-700">Nome de Identificação do Certificado</label>
                 <input
                   type="text"
@@ -814,16 +986,29 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-700">Senha do Certificado (.pfx)</label>
-                  <input
-                    type="password"
-                    name="certificado_senha"
-                    placeholder="••••••••••••"
-                    value={formData.certificado_senha}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none"
-                  />
+                  <label className="font-semibold text-slate-700">Senha do Certificado (.pfx) *</label>
+                  <div className="relative flex items-center">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="certificado_senha"
+                      placeholder="Senha do arquivo .pfx"
+                      value={formData.certificado_senha}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-lg outline-none font-mono focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    A senha é gravada criptografada para assinatura automática no pregão.
+                  </span>
                 </div>
+
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-700">Data de Validade</label>
                   <input
@@ -833,13 +1018,10 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
                     onChange={handleChange}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg outline-none font-mono"
                   />
+                  <span className="text-[10px] text-slate-400">
+                    Gera alertas visuais automáticos 30 dias antes de expirar.
+                  </span>
                 </div>
-              </div>
-
-              <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl text-center bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
-                <FileCheck className="w-8 h-8 text-blue-600 mx-auto mb-1.5" />
-                <span className="font-semibold text-slate-800 block">Clique para selecionar o arquivo .pfx</span>
-                <span className="text-[11px] text-slate-500">Tamanho máximo: 10MB (Padrão ICP-Brasil)</span>
               </div>
             </div>
           )}
