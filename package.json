@@ -9,6 +9,8 @@
   ],
   "scripts": {
     "build": "npm run --workspaces --if-present build",
+    "postinstall": "npm run --workspace=@licitaweb/api prisma:generate",
+    "prisma:generate": "npm run --workspace=@licitaweb/api prisma:generate",
     "dev:shared": "npm run --workspace=@licitaweb/shared dev",
     "dev:api": "npm run --workspace=@licitaweb/api dev",
     "dev:web": "npm run --workspace=@licitaweb/web dev"

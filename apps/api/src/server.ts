@@ -7,15 +7,7 @@ import { registerRoutes } from './modules/routes.js';
 dotenv.config();
 
 const app = Fastify({
-  logger: {
-    transport: {
-      target: 'pino-pretty',
-      options: {
-        translateTime: 'HH:MM:ss Z',
-        ignore: 'pid,hostname',
-      },
-    },
-  },
+  logger: true,
 });
 
 await app.register(cors, {
