@@ -9,6 +9,11 @@
   - **Ambiente PROD (`erp_licitacoes_prod`):** Isolado na VPS para produção.
 
   dados de acesso a vps:
+  - **IP do Servidor:** `187.45.255.59`
+  - **Usuário SSH:** `root`
+  - **Senha SSH:** `Omar3101@`
+  - **Diretório Remoto da Aplicação:** `/var/www/licitaweb`
+  - **Plink / PuTTY Path:** `C:\Program Files\PuTTY\plink.exe`
 
 ---
 

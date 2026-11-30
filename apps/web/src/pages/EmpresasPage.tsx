@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Building2, KeyRound, Plus, CheckCircle, Pencil, Trash2 } from 'lucide-react';
 import { NovaEmpresaModal } from '../components/modals/NovaEmpresaModal';
 
@@ -72,8 +72,30 @@ const empresasIniciais: EmpresaItem[] = [
   },
 ];
 
+const STORAGE_KEY = '@licitaweb:empresas';
+
 export const EmpresasPage = () => {
-  const [empresas, setEmpresas] = useState<EmpresaItem[]>(empresasIniciais);
+  const [empresas, setEmpresas] = useState<EmpresaItem[]>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Ignora erro de parse
+    }
+    return empresasIniciais;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(empresas));
+    } catch {
+      // Ignora erro de storage
+    }
+  }, [empresas]);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [empresaEmEdicao, setEmpresaEmEdicao] = useState<EmpresaItem | null>(null);
   const [modalSection, setModalSection] = useState<'geral' | 'certificado'>('geral');
