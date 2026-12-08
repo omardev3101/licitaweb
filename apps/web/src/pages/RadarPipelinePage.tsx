@@ -58,6 +58,7 @@ interface LicitacaoDTO {
   data_publicacao?: string | null;
   data_limite_impugnacao?: string | null;
   data_abertura_propostas?: string | null;
+  data_inicio_disputa?: string | null;
   link_portal?: string | null;
   status_funil: string;
   created_at: string;
@@ -148,6 +149,13 @@ function formatarDataHora(iso?: string | null): string {
   });
 }
 
+function calcularDiasRestantes(iso?: string | null): number | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
 export const RadarPipelinePage = () => {
   const [licitacoes, setLicitacoes] = useState<LicitacaoDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -162,6 +170,8 @@ export const RadarPipelinePage = () => {
   const [filtroUf, setFiltroUf] = useState<string>('');
   const [filtroModalidade, setFiltroModalidade] = useState<number>(6);
   const [filtroPalavraChave, setFiltroPalavraChave] = useState<string>('');
+  const [apenasAberturaFutura, setApenasAberturaFutura] = useState<boolean>(false);
+  const [diasPublicacao, setDiasPublicacao] = useState<number>(7);
 
   // Filtro por CNAEs da empresa ativa
   const [cnaesEmpresa, setCnaesEmpresa] = useState<CnaeEmpresaItem[]>([]);
@@ -268,6 +278,8 @@ export const RadarPipelinePage = () => {
           tamanhoPagina: 15,
           usarCnaesEmpresa: usarCnaesEmpresa && cnaesSelecionados.length > 0,
           cnaesSelecionados: usarCnaesEmpresa ? cnaesSelecionados : [],
+          apenasAberturaFutura,
+          diasPublicacao,
         },
         {
           headers: { 'x-empresa-id': empresaId },
@@ -299,6 +311,28 @@ export const RadarPipelinePage = () => {
       });
     } finally {
       setIsHunterRunning(false);
+    }
+  };
+
+  const handleLimparCaptados = async () => {
+    if (!confirm('Deseja limpar os editais na coluna "Captados (Radar)" para fazer uma nova varredura limpa?')) {
+      return;
+    }
+    try {
+      const empresaId = await garantirEmpresaAtiva();
+      if (!empresaId) return;
+      const res = await api.delete('/licitacoes/limpar-novos', {
+        headers: { 'x-empresa-id': empresaId },
+      });
+      if (res.data?.success) {
+        setHunterFeedback({
+          tipo: 'success',
+          texto: `${res.data.removidos || 0} edital(is) da coluna Captados removidos. Clique em "+ Rodar Agente Caçador" para uma nova busca.`,
+        });
+        await carregarLicitacoes();
+      }
+    } catch {
+      setHunterFeedback({ tipo: 'error', texto: 'Erro ao limpar editais captados.' });
     }
   };
 
@@ -423,6 +457,15 @@ export const RadarPipelinePage = () => {
             </button>
 
             <button
+              onClick={handleLimparCaptados}
+              disabled={loading || isHunterRunning}
+              title="Limpar editais na coluna Captados para nova busca"
+              className="p-2 bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 rounded-lg transition disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+
+            <button
               onClick={handleRunHunter}
               disabled={isHunterRunning}
               className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-md shadow-blue-600/25 transition disabled:opacity-50"
@@ -465,6 +508,16 @@ export const RadarPipelinePage = () => {
             ))}
           </select>
 
+          <select
+            value={diasPublicacao}
+            onChange={(e) => setDiasPublicacao(Number(e.target.value))}
+            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 outline-none focus:border-blue-500"
+          >
+            <option value={2}>Publicados: Últimos 2 dias</option>
+            <option value={7}>Publicados: Últimos 7 dias (Novos)</option>
+            <option value={15}>Publicados: Últimos 15 dias</option>
+          </select>
+
           <input
             type="text"
             placeholder="Palavra-chave extra no PNCP (ex: informática, saúde, obra...)"
@@ -473,8 +526,18 @@ export const RadarPipelinePage = () => {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !isHunterRunning) handleRunHunter();
             }}
-            className="flex-1 min-w-[240px] text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 placeholder-slate-400 outline-none focus:border-blue-500"
+            className="flex-1 min-w-[200px] text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 placeholder-slate-400 outline-none focus:border-blue-500"
           />
+
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+            <input
+              type="checkbox"
+              checked={apenasAberturaFutura}
+              onChange={(e) => setApenasAberturaFutura(e.target.checked)}
+              className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
+            />
+            Somente abertura futura (ainda não iniciados)
+          </label>
         </div>
 
         {/* Barra de Filtro por CNAEs da Empresa Ativa */}
@@ -676,12 +739,31 @@ export const RadarPipelinePage = () => {
                               </span>
                             </div>
                             <div className="text-right">
-                              <span className="text-slate-400 block text-[10px]">Abertura</span>
-                              <span className="text-slate-600 font-medium">
-                                {formatarDataCurta(edital.data_abertura_propostas)}
+                              <span className="text-slate-400 block text-[10px]">
+                                Sessão / Limite
                               </span>
+                              <span className="text-emerald-700 font-semibold">
+                                {formatarDataCurta(edital.data_inicio_disputa || edital.data_abertura_propostas)}
+                              </span>
+                              {(() => {
+                                const dias = calcularDiasRestantes(edital.data_inicio_disputa || edital.data_abertura_propostas);
+                                if (dias !== null && dias >= 0) {
+                                  return (
+                                    <span className="block text-[10px] text-blue-600 font-medium">
+                                      {dias === 0 ? 'Hoje' : `Em ${dias} dia${dias > 1 ? 's' : ''}`}
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
                             </div>
                           </div>
+                          {edital.data_publicacao && (
+                            <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                              <span>Publicado: {formatarDataCurta(edital.data_publicacao)}</span>
+                              <span className="text-emerald-600 font-semibold">Aberto p/ Propostas</span>
+                            </div>
+                          )}
                         </div>
                       );
                     })

@@ -14,6 +14,8 @@ export interface CacadorParams {
   tamanhoPagina?: number;
   usarCnaesEmpresa?: boolean;
   cnaesSelecionados?: string[];
+  apenasAberturaFutura?: boolean; // true = exige dataAberturaProposta > agora (ainda nem iniciou recebimento)
+  diasPublicacao?: number; // padrão 7 dias (somente recém-publicados)
 }
 
 interface PncpContratacao {
@@ -25,6 +27,8 @@ interface PncpContratacao {
   objetoCompra?: string;
   informacaoComplementar?: string | null;
   valorTotalEstimado?: number | null;
+  valorTotalHomologado?: number | null;
+  situacaoCompraId?: number;
   modalidadeId?: number;
   modalidadeNome?: string;
   modoDisputaNome?: string;
@@ -201,14 +205,15 @@ export async function executarCacadorPNCP(params: CacadorParams) {
 
   // 3. Consulta à API oficial do PNCP (paralela e resiliente para evitar timeout > 60s)
   const hoje = new Date();
+  const diasPub = Math.max(1, Math.min(params.diasPublicacao || 7, 30));
+  const dataLimitePublicacao = new Date(hoje.getTime() - diasPub * 24 * 60 * 60 * 1000);
   const dataFinalProposta = new Date(hoje.getTime() + 45 * 24 * 60 * 60 * 1000);
-  const tresDiasAtras = new Date(hoje.getTime() - 3 * 24 * 60 * 60 * 1000);
-  const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const tresDiasAtras = new Date(hoje.getTime() - Math.min(diasPub, 3) * 24 * 60 * 60 * 1000);
 
   const ufQuery = ufLimpa ? `&uf=${encodeURIComponent(ufLimpa)}` : '';
-  const temFiltroAtivo = Boolean(palavraChave) || termosCnae.length > 0;
-  const pageSize = temFiltroAtivo ? 50 : Math.max(20, tamanhoPagina);
-  const paginas = temFiltroAtivo ? [1, 2] : [1];
+  const temFiltroAtivo = Boolean(palavraChave) || termosCnae.length > 0 || Boolean(params.apenasAberturaFutura);
+  const pageSize = 50;
+  const paginas = temFiltroAtivo ? [1, 2, 3] : [1, 2];
 
   const buscarPaginasEmParalelo = async (buildUrl: (pagina: number) => string, timeoutMs: number) => {
     const results = await Promise.allSettled(
@@ -233,30 +238,29 @@ export async function executarCacadorPNCP(params: CacadorParams) {
   let fonteUtilizada = '';
   let totalNoPncp = 0;
 
-  // Nota técnica: o endpoint /proposta sem UF sofre lentidão/timeout no servidor do PNCP;
-  // com UF ele responde em ~6s. Sem UF (Brasil todo), /publicacao (últimos 3 dias) responde em ~8s.
+  // Busca sempre os mais recentes publicados nos últimos dias (evitando editais velhos de meses/anos atrás)
   if (ufLimpa) {
-    fonteUtilizada = `PNCP (Propostas Abertas — ${ufLimpa})`;
-    const resProp = await buscarPaginasEmParalelo(
+    fonteUtilizada = `PNCP (Novos Editais ${diasPub}d — ${ufLimpa})`;
+    const resPub = await buscarPaginasEmParalelo(
       (pagina) =>
-        `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
+        `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(dataLimitePublicacao)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
       18000
     );
-    brutos = resProp.itens;
-    totalNoPncp = resProp.total;
+    brutos = resPub.itens;
+    totalNoPncp = resPub.total;
 
     if (brutos.length === 0) {
-      fonteUtilizada = `PNCP (Publicações Recentes 7d — ${ufLimpa})`;
-      const resPub = await buscarPaginasEmParalelo(
+      fonteUtilizada = `PNCP (Propostas Abertas — ${ufLimpa})`;
+      const resProp = await buscarPaginasEmParalelo(
         (pagina) =>
-          `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(seteDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
+          `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
         18000
       );
-      brutos = resPub.itens;
-      totalNoPncp = resPub.total;
+      brutos = resProp.itens;
+      totalNoPncp = resProp.total;
     }
   } else {
-    fonteUtilizada = 'PNCP (Publicações Nacionais — Últimos 3 dias)';
+    fonteUtilizada = `PNCP (Novos Editais Nacionais — Últimos ${Math.min(diasPub, 3)} dias)`;
     const resPub = await buscarPaginasEmParalelo(
       (pagina) =>
         `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(tresDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
@@ -264,24 +268,20 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     );
     brutos = resPub.itens;
     totalNoPncp = resPub.total;
-
-    if (brutos.length === 0) {
-      fonteUtilizada = 'PNCP (Propostas Abertas — Nacional)';
-      const resProp = await buscarPaginasEmParalelo(
-        (pagina) =>
-          `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}&pagina=${pagina}&tamanhoPagina=25`,
-        22000
-      );
-      brutos = resProp.itens;
-      totalNoPncp = resProp.total;
-    }
   }
 
   if (brutos.length === 0) {
     throw new Error('O portal oficial do PNCP não retornou dados dentro do tempo limite. Tente selecionar um estado (UF) específico para uma busca mais rápida.');
   }
 
-  // 4. Filtragem inteligente por CNAEs da empresa + palavra-chave manual
+  // Ordena pelos mais recentemente publicados primeiro
+  brutos.sort((a, b) => {
+    const da = a.dataPublicacaoPncp ? new Date(a.dataPublicacaoPncp).getTime() : 0;
+    const db = b.dataPublicacaoPncp ? new Date(b.dataPublicacaoPncp).getTime() : 0;
+    return db - da;
+  });
+
+  // 4. Filtragem rigorosa: SOMENTE editais novos, ativos, não homologados e com prazo FUTURO
   const termosBusca = palavraChave
     ? palavraChave
         .split(/[,;]+/)
@@ -290,8 +290,53 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     : [];
 
   const cnaesCasadosPorId = new Map<string, CnaeRegistro[]>();
+  const agoraMs = hoje.getTime();
+  const apenasAberturaFutura = Boolean(params.apenasAberturaFutura);
+
+  let descartadosJaAbertosOuAntigos = 0;
 
   let filtrados = brutos.filter((item) => {
+    // a) Rejeita revogados, anulados, suspensos ou já homologados
+    if (item.situacaoCompraId && item.situacaoCompraId !== 1) {
+      descartadosJaAbertosOuAntigos++;
+      return false;
+    }
+    if ((item as any).valorTotalHomologado && Number((item as any).valorTotalHomologado) > 0) {
+      descartadosJaAbertosOuAntigos++;
+      return false;
+    }
+
+    // b) Exige data de encerramento/sessão estritamente NO FUTURO (> agora)
+    const dtEnc = item.dataEncerramentoProposta ? new Date(item.dataEncerramentoProposta) : null;
+    const dtAb = item.dataAberturaProposta ? new Date(item.dataAberturaProposta) : null;
+    const dtPub = item.dataPublicacaoPncp ? new Date(item.dataPublicacaoPncp) : null;
+
+    if (!dtEnc || Number.isNaN(dtEnc.getTime()) || dtEnc.getTime() <= agoraMs) {
+      descartadosJaAbertosOuAntigos++;
+      return false;
+    }
+
+    // c) Modo estrito: exige que a abertura de propostas ainda NÃO tenha iniciado (> agora)
+    if (apenasAberturaFutura) {
+      if (!dtAb || Number.isNaN(dtAb.getTime()) || dtAb.getTime() <= agoraMs) {
+        descartadosJaAbertosOuAntigos++;
+        return false;
+      }
+    } else {
+      // Modo padrão ("somente novos"): exige publicação recente (últimos diasPub dias) OU abertura futura
+      const publicadoRecentemente = dtPub && !Number.isNaN(dtPub.getTime()) && dtPub.getTime() >= dataLimitePublicacao.getTime();
+      const aberturaFutura = dtAb && !Number.isNaN(dtAb.getTime()) && dtAb.getTime() > agoraMs;
+      if (!publicadoRecentemente && !aberturaFutura) {
+        descartadosJaAbertosOuAntigos++;
+        return false;
+      }
+      // Também rejeita editais cuja abertura iniciou há mais de diasPub dias atrás
+      if (dtAb && !Number.isNaN(dtAb.getTime()) && dtAb.getTime() < dataLimitePublicacao.getTime()) {
+        descartadosJaAbertosOuAntigos++;
+        return false;
+      }
+    }
+
     const textoCompleto = normalizarTextoPt(
       `${item.objetoCompra || ''} ${item.informacaoComplementar || ''} ${item.orgaoEntidade?.razaoSocial || ''} ${item.unidadeOrgao?.municipioNome || ''}`
     );
@@ -402,10 +447,14 @@ export async function executarCacadorPNCP(params: CacadorParams) {
         : null;
     const dataEncerramento = item.dataEncerramentoProposta ? new Date(item.dataEncerramentoProposta) : null;
 
-    // Prazo legal de impugnação: 3 dias úteis antes da abertura (Art. 164 Lei 14.133/2021)
+    // Prazo legal de impugnação: 3 dias úteis antes da data limite/sessão (Art. 164 Lei 14.133/2021)
+    const dataReferenciaSessao =
+      dataEncerramento && !Number.isNaN(dataEncerramento.getTime())
+        ? dataEncerramento
+        : dataAbertura;
     const dataLimiteImpugnacao =
-      dataAbertura && !Number.isNaN(dataAbertura.getTime())
-        ? new Date(dataAbertura.getTime() - 3 * 24 * 60 * 60 * 1000)
+      dataReferenciaSessao && !Number.isNaN(dataReferenciaSessao.getTime())
+        ? new Date(dataReferenciaSessao.getTime() - 3 * 24 * 60 * 60 * 1000)
         : null;
 
     const linkPncpOficial =
@@ -456,14 +505,17 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     if (item.srp) score = Math.min(98, score + 2);
 
     const prazosCriticos: string[] = [];
+    if (dataPublicacao) {
+      prazosCriticos.push(`Publicado no PNCP em: ${formatarDataBR(dataPublicacao)}`);
+    }
     if (dataLimiteImpugnacao) {
       prazosCriticos.push(`Impugnação / Esclarecimento (Art. 164 Lei 14.133): até ${formatarDataBR(dataLimiteImpugnacao)}`);
     }
-    if (dataAbertura) {
-      prazosCriticos.push(`Abertura de Propostas: ${formatarDataBR(dataAbertura)}`);
+    if (dataEncerramento) {
+      prazosCriticos.push(`Limite de Propostas / Sessão de Disputa: ${formatarDataBR(dataEncerramento)}`);
     }
-    if (dataEncerramento && (!dataAbertura || dataEncerramento.getTime() !== dataAbertura.getTime())) {
-      prazosCriticos.push(`Encerramento de Recebimento de Propostas: ${formatarDataBR(dataEncerramento)}`);
+    if (dataAbertura && (!dataEncerramento || dataAbertura.getTime() !== dataEncerramento.getTime())) {
+      prazosCriticos.push(`Início do Recebimento de Propostas: ${formatarDataBR(dataAbertura)}`);
     }
     if (prazosCriticos.length === 0) {
       prazosCriticos.push('Consultar cronograma detalhado no edital completo no PNCP.');
@@ -547,6 +599,7 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     fonteUtilizada,
     totalNoPncp,
     consultados: brutos.length,
+    descartadosJaAbertosOuAntigos,
     novosCapturados,
     jaExistentes,
     cnaesAplicados: cnaesAplicados.map((c) => ({ codigo: c.codigo, descricao: c.descricao, tipo: c.tipo })),

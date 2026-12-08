@@ -338,9 +338,10 @@ export function registerRoutes(app: FastifyInstance) {
     }
   });
 
-  // 2. RADAR DE LICITAÇÕES (PNCP - POSTGRESQL REAL)
+  // 2. RADAR DE LICITAÇÕES (PNCP - POSTGRESQL REAL, SOMENTE ATIVOS/FUTUROS)
   app.get('/api/licitacoes', async (request: FastifyRequest, reply: FastifyReply) => {
     const empresaId = (request as any).empresaId;
+    const agora = new Date();
     try {
       const [licitacoes, fontePncp] = await Promise.all([
         prisma.licitacao.findMany({
@@ -348,13 +349,22 @@ export function registerRoutes(app: FastifyInstance) {
             empresa_id: empresaId,
             deleted_at: null,
             status_funil: { not: 'DESCARTADO' },
+            OR: [
+              { data_inicio_disputa: { gt: agora } },
+              {
+                AND: [
+                  { data_inicio_disputa: null },
+                  { data_abertura_propostas: { gt: agora } },
+                ],
+              },
+            ],
           },
           include: {
             orgao: true,
             analise_ia: true,
             propostas: { where: { deleted_at: null } },
           },
-          orderBy: [{ created_at: 'desc' }, { data_abertura_propostas: 'asc' }],
+          orderBy: [{ data_publicacao: 'desc' }, { data_inicio_disputa: 'asc' }],
         }),
         prisma.fonteCaptacao.findFirst({
           where: { nome: 'PNCP - Portal Nacional de Contratações Públicas' },
@@ -373,6 +383,24 @@ export function registerRoutes(app: FastifyInstance) {
         success: false,
         error: `Falha ao buscar licitações no PostgreSQL: ${err.message || err}`,
       });
+    }
+  });
+
+  // LIMPAR EDITAIS CAPTADOS (STATUS NOVO) DO RADAR PARA NOVA VARREDURA LIMPA
+  app.delete('/api/licitacoes/limpar-novos', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    try {
+      const res = await prisma.licitacao.updateMany({
+        where: {
+          empresa_id: empresaId,
+          status_funil: 'NOVO',
+          deleted_at: null,
+        },
+        data: { deleted_at: new Date() },
+      });
+      return { success: true, removidos: res.count };
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
     }
   });
 
@@ -621,6 +649,8 @@ export function registerRoutes(app: FastifyInstance) {
       tamanhoPagina?: number;
       usarCnaesEmpresa?: boolean;
       cnaesSelecionados?: string[];
+      apenasAberturaFutura?: boolean;
+      diasPublicacao?: number;
     };
 
     try {
@@ -632,19 +662,21 @@ export function registerRoutes(app: FastifyInstance) {
         tamanhoPagina: body.tamanhoPagina ? Number(body.tamanhoPagina) : 15,
         usarCnaesEmpresa: body.usarCnaesEmpresa,
         cnaesSelecionados: Array.isArray(body.cnaesSelecionados) ? body.cnaesSelecionados : undefined,
+        apenasAberturaFutura: Boolean(body.apenasAberturaFutura),
+        diasPublicacao: body.diasPublicacao ? Number(body.diasPublicacao) : 7,
       });
 
       const sufixoCnae =
         resultado.cnaesAplicados.length > 0
-          ? ` filtrados por ${resultado.cnaesAplicados.length} CNAE(s) da empresa`
+          ? ` filtrados por ${resultado.cnaesAplicados.length} CNAE(s)`
           : '';
 
       return {
         success: true,
         message:
           resultado.novosCapturados > 0
-            ? `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.novosCapturados} novo(s) edital(is) reais${sufixoCnae} gravados no PostgreSQL!`
-            : `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.consultados} editais analisados${sufixoCnae} (${resultado.jaExistentes} já estavam no radar).`,
+            ? `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.novosCapturados} novo(s) edital(is) com prazo futuro${sufixoCnae} gravados no PostgreSQL! (${resultado.descartadosJaAbertosOuAntigos} antigos/já encerrados ignorados)`
+            : `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.consultados} analisados, ${resultado.descartadosJaAbertosOuAntigos} antigos/já abertos ignorados e ${resultado.jaExistentes} já estavam no radar.`,
         ...resultado,
       };
     } catch (err: any) {
