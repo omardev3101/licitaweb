@@ -271,7 +271,7 @@ export const RadarPipelinePage = () => {
         },
         {
           headers: { 'x-empresa-id': empresaId },
-          timeout: 60000,
+          timeout: 90000,
         }
       );
 

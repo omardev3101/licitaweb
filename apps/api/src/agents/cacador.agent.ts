@@ -199,40 +199,86 @@ export async function executarCacadorPNCP(params: CacadorParams) {
   }));
   const termosCnae = extrairPalavrasChaveDeCnaes(cnaesAplicados);
 
-  // 3. Consulta à API oficial do PNCP
+  // 3. Consulta à API oficial do PNCP (paralela e resiliente para evitar timeout > 60s)
   const hoje = new Date();
   const dataFinalProposta = new Date(hoje.getTime() + 45 * 24 * 60 * 60 * 1000);
+  const tresDiasAtras = new Date(hoje.getTime() - 3 * 24 * 60 * 60 * 1000);
   const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const ufQuery = ufLimpa ? `&uf=${encodeURIComponent(ufLimpa)}` : '';
   const temFiltroAtivo = Boolean(palavraChave) || termosCnae.length > 0;
-  const maxPaginas = temFiltroAtivo ? 4 : 1;
-  const pageSize = temFiltroAtivo ? 50 : tamanhoPagina;
+  const pageSize = temFiltroAtivo ? 50 : Math.max(20, tamanhoPagina);
+  const paginas = temFiltroAtivo ? [1, 2] : [1];
+
+  const buscarPaginasEmParalelo = async (buildUrl: (pagina: number) => string, timeoutMs: number) => {
+    const results = await Promise.allSettled(
+      paginas.map((pagina) => fetchJsonComTimeout(buildUrl(pagina), timeoutMs))
+    );
+    let total = 0;
+    const itens: PncpContratacao[] = [];
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value) {
+        if (Number(r.value.totalRegistros || 0) > total) {
+          total = Number(r.value.totalRegistros || 0);
+        }
+        if (Array.isArray(r.value.data)) {
+          itens.push(...r.value.data);
+        }
+      }
+    }
+    return { total, itens };
+  };
 
   let brutos: PncpContratacao[] = [];
-  let fonteUtilizada = 'PNCP (Propostas Abertas)';
+  let fonteUtilizada = '';
   let totalNoPncp = 0;
 
-  try {
-    for (let pagina = 1; pagina <= maxPaginas; pagina++) {
-      const urlProposta = `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`;
-      const json = await fetchJsonComTimeout(urlProposta, 22000);
-      totalNoPncp = Number(json?.totalRegistros || 0);
-      const lista = Array.isArray(json?.data) ? json.data : [];
-      brutos.push(...lista);
-      if (lista.length < pageSize) break;
+  // Nota técnica: o endpoint /proposta sem UF sofre lentidão/timeout no servidor do PNCP;
+  // com UF ele responde em ~6s. Sem UF (Brasil todo), /publicacao (últimos 3 dias) responde em ~8s.
+  if (ufLimpa) {
+    fonteUtilizada = `PNCP (Propostas Abertas — ${ufLimpa})`;
+    const resProp = await buscarPaginasEmParalelo(
+      (pagina) =>
+        `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
+      18000
+    );
+    brutos = resProp.itens;
+    totalNoPncp = resProp.total;
+
+    if (brutos.length === 0) {
+      fonteUtilizada = `PNCP (Publicações Recentes 7d — ${ufLimpa})`;
+      const resPub = await buscarPaginasEmParalelo(
+        (pagina) =>
+          `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(seteDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
+        18000
+      );
+      brutos = resPub.itens;
+      totalNoPncp = resPub.total;
     }
-  } catch {
-    // Fallback para endpoint de publicações recentes (últimos 7 dias)
-    fonteUtilizada = 'PNCP (Publicações Recentes - 7 dias)';
-    for (let pagina = 1; pagina <= maxPaginas; pagina++) {
-      const urlPub = `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(seteDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`;
-      const json = await fetchJsonComTimeout(urlPub, 22000);
-      totalNoPncp = Number(json?.totalRegistros || 0);
-      const lista = Array.isArray(json?.data) ? json.data : [];
-      brutos.push(...lista);
-      if (lista.length < pageSize) break;
+  } else {
+    fonteUtilizada = 'PNCP (Publicações Nacionais — Últimos 3 dias)';
+    const resPub = await buscarPaginasEmParalelo(
+      (pagina) =>
+        `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(tresDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}&pagina=${pagina}&tamanhoPagina=${pageSize}`,
+      18000
+    );
+    brutos = resPub.itens;
+    totalNoPncp = resPub.total;
+
+    if (brutos.length === 0) {
+      fonteUtilizada = 'PNCP (Propostas Abertas — Nacional)';
+      const resProp = await buscarPaginasEmParalelo(
+        (pagina) =>
+          `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}&pagina=${pagina}&tamanhoPagina=25`,
+        22000
+      );
+      brutos = resProp.itens;
+      totalNoPncp = resProp.total;
     }
+  }
+
+  if (brutos.length === 0) {
+    throw new Error('O portal oficial do PNCP não retornou dados dentro do tempo limite. Tente selecionar um estado (UF) específico para uma busca mais rápida.');
   }
 
   // 4. Filtragem inteligente por CNAEs da empresa + palavra-chave manual
