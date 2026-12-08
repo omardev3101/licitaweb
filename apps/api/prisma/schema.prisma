@@ -351,10 +351,33 @@ model Licitacao {
   orgao                   OrgaoPublico        @relation(fields: [orgao_id], references: [id], onDelete: Restrict)
   fonte                   FonteCaptacao?      @relation(fields: [fonte_id], references: [id], onDelete: SetNull)
   analise_ia              LicitacaoAnaliseIa?
+  itens                   LicitacaoItem[]
   propostas               Proposta[]
 
   @@unique([empresa_id, orgao_id, numero_edital])
   @@map("licitacoes")
+}
+
+model LicitacaoItem {
+  id                        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  licitacao_id              String         @db.Uuid
+  numero_lote               String?        @default("1") @db.VarChar(50)
+  numero_item               Int
+  codigo_catmat_catser      String?        @db.VarChar(50)
+  descricao_edital          String
+  unidade                   String         @db.VarChar(30)
+  quantidade                Decimal        @db.Decimal(15, 4)
+  valor_unitario_referencia Decimal?       @db.Decimal(15, 4)
+  valor_total_referencia    Decimal?       @db.Decimal(15, 4)
+  catalogo_item_sugerido_id String?        @db.Uuid
+  confianca_match_ia        Decimal?       @db.Decimal(5, 2)
+  participar_item           Boolean        @default(true)
+  created_at                DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime       @default(now()) @db.Timestamptz(6)
+  licitacao                 Licitacao      @relation(fields: [licitacao_id], references: [id], onDelete: Cascade)
+  proposta_itens            PropostaItem[]
+
+  @@map("licitacao_itens")
 }
 
 model Proposta {
@@ -375,8 +398,34 @@ model Proposta {
   deleted_at             DateTime?               @db.Timestamptz(6)
   empresa                Empresa                 @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
   licitacao              Licitacao               @relation(fields: [licitacao_id], references: [id], onDelete: Cascade)
+  itens                  PropostaItem[]
 
   @@map("propostas")
+}
+
+model PropostaItem {
+  id                      String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  proposta_id             String        @db.Uuid
+  licitacao_item_id       String        @db.Uuid
+  catalogo_item_id        String?       @db.Uuid
+  fornecedor_cotacao_id   String?       @db.Uuid
+  descricao_ofertada      String
+  marca_ofertada          String?       @db.VarChar(100)
+  modelo_ofertado         String?       @db.VarChar(100)
+  quantidade              Decimal       @db.Decimal(15, 4)
+  custo_unitario          Decimal       @default(0) @db.Decimal(15, 4)
+  impostos_percentual     Decimal       @default(0) @db.Decimal(6, 2)
+  frete_unitario          Decimal       @default(0) @db.Decimal(15, 4)
+  margem_lucro_percentual Decimal       @default(0) @db.Decimal(6, 2)
+  valor_unitario_final    Decimal       @default(0) @db.Decimal(15, 4)
+  valor_total_final       Decimal       @default(0) @db.Decimal(15, 2)
+  valor_minimo_disputa    Decimal?      @db.Decimal(15, 4)
+  created_at              DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime      @default(now()) @db.Timestamptz(6)
+  proposta                Proposta      @relation(fields: [proposta_id], references: [id], onDelete: Cascade)
+  licitacao_item          LicitacaoItem @relation(fields: [licitacao_item_id], references: [id], onDelete: Cascade)
+
+  @@map("proposta_itens")
 }
 
 model AuditLog {

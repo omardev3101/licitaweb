@@ -3,6 +3,7 @@ import { prisma } from '../config/database.js';
 import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
 import { executarCacadorPNCP } from '../agents/cacador.agent.js';
+import { obterOuCriarPropostaDaLicitacao } from './precificacao.service.js';
 import {
   consultarCnpjReceitaFederal,
   sincronizarFiltroRadarPorCnaes,
@@ -621,7 +622,199 @@ export function registerRoutes(app: FastifyInstance) {
     }
   });
 
-  // 5. CÁLCULO E SIMULAÇÃO DE PREÇO (SHARED LOGIC)
+  // 5. PRECIFICAÇÃO, ITENS REAIS DO PNCP E APROVAÇÃO HUMAN-IN-THE-LOOP (POSTGRESQL)
+  app.get('/api/precificacao/licitacoes', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    try {
+      const licitacoes = await prisma.licitacao.findMany({
+        where: {
+          empresa_id: empresaId,
+          deleted_at: null,
+          status_funil: {
+            in: [
+              'VIABILIDADE_APROVADA',
+              'EM_PRECIFICACAO',
+              'AGUARDANDO_APROVACAO',
+              'ENVIADO',
+              'EM_DISPUTA',
+            ],
+          },
+        },
+        include: {
+          orgao: true,
+          propostas: {
+            where: { deleted_at: null },
+            orderBy: { versao: 'desc' },
+            take: 1,
+          },
+          _count: { select: { itens: true } },
+        },
+        orderBy: [{ updated_at: 'desc' }],
+      });
+
+      return { success: true, data: licitacoes };
+    } catch (err: any) {
+      app.log.error(err, '[GET /api/precificacao/licitacoes] Erro ao listar licitações para precificação');
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/precificacao/licitacoes/:id/proposta', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    const query = (request.query || {}) as { sync?: string };
+    try {
+      const resultado = await obterOuCriarPropostaDaLicitacao(empresaId, id, query.sync === 'true');
+      if (!resultado) {
+        return reply.status(404).send({ success: false, error: 'Licitação não encontrada para esta empresa.' });
+      }
+      return { success: true, ...resultado };
+    } catch (err: any) {
+      app.log.error(err, '[GET /api/precificacao/licitacoes/:id/proposta] Erro ao carregar proposta');
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  app.put('/api/precificacao/propostas/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as {
+      itens?: Array<{
+        id: string;
+        marca_ofertada?: string | null;
+        modelo_ofertado?: string | null;
+        custo_unitario: number;
+        frete_unitario: number;
+        impostos_percentual: number;
+        margem_lucro_percentual: number;
+        quantidade: number;
+      }>;
+      validade_proposta_dias?: number;
+      prazo_entrega_dias?: number;
+      garantia_meses?: number;
+      observacoes_comerciais?: string;
+    };
+
+    try {
+      const proposta = await prisma.proposta.findFirst({
+        where: { id, empresa_id: empresaId, deleted_at: null },
+      });
+      if (!proposta) {
+        return reply.status(404).send({ success: false, error: 'Proposta não encontrada.' });
+      }
+
+      let totalProposta = 0;
+      if (Array.isArray(body.itens)) {
+        for (const it of body.itens) {
+          const calc = calcularPrecoVendaPublica({
+            custoUnitario: Number(it.custo_unitario || 0),
+            freteUnitario: Number(it.frete_unitario || 0),
+            impostosPercentual: Number(it.impostos_percentual || 0),
+            margemLucroPercentual: Number(it.margem_lucro_percentual || 0),
+            quantidade: Number(it.quantidade || 1),
+          });
+          totalProposta += calc.valorTotalFinal;
+
+          await prisma.propostaItem.update({
+            where: { id: it.id },
+            data: {
+              marca_ofertada: it.marca_ofertada ?? undefined,
+              modelo_ofertado: it.modelo_ofertado ?? undefined,
+              custo_unitario: Number(it.custo_unitario || 0),
+              frete_unitario: Number(it.frete_unitario || 0),
+              impostos_percentual: Number(it.impostos_percentual || 0),
+              margem_lucro_percentual: Number(it.margem_lucro_percentual || 0),
+              valor_unitario_final: calc.valorUnitarioFinal,
+              valor_total_final: calc.valorTotalFinal,
+              valor_minimo_disputa: calc.lanceMinimoSugerido,
+              updated_at: new Date(),
+            },
+          });
+        }
+      }
+
+      const atualizada = await prisma.proposta.update({
+        where: { id },
+        data: {
+          valor_total_proposto: Number(totalProposta.toFixed(2)),
+          validade_proposta_dias: body.validade_proposta_dias ?? proposta.validade_proposta_dias,
+          prazo_entrega_dias: body.prazo_entrega_dias ?? proposta.prazo_entrega_dias,
+          garantia_meses: body.garantia_meses ?? proposta.garantia_meses,
+          observacoes_comerciais: body.observacoes_comerciais ?? proposta.observacoes_comerciais,
+          updated_at: new Date(),
+        },
+        include: {
+          itens: {
+            include: { licitacao_item: true },
+            orderBy: { licitacao_item: { numero_item: 'asc' } },
+          },
+        },
+      });
+
+      await registrarAuditLog({
+        empresaId,
+        tabelaAfetada: 'propostas',
+        registroId: id,
+        acao: 'ATUALIZACAO_PRECIFICACAO',
+        dadosNovos: { valor_total_proposto: atualizada.valor_total_proposto, qtd_itens: atualizada.itens.length },
+      });
+
+      return { success: true, data: atualizada };
+    } catch (err: any) {
+      app.log.error(err, '[PUT /api/precificacao/propostas/:id] Erro ao salvar proposta');
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/precificacao/propostas/:id/decisao', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as { status?: 'APROVADA' | 'REJEITADA' | 'RASCUNHO_IA' };
+
+    if (!body.status || !['APROVADA', 'REJEITADA', 'RASCUNHO_IA'].includes(body.status)) {
+      return reply.status(400).send({ success: false, error: 'Status de aprovação inválido.' });
+    }
+
+    try {
+      const anterior = await prisma.proposta.findFirst({
+        where: { id, empresa_id: empresaId, deleted_at: null },
+      });
+      if (!anterior) {
+        return reply.status(404).send({ success: false, error: 'Proposta não encontrada.' });
+      }
+
+      const atualizada = await prisma.proposta.update({
+        where: { id },
+        data: {
+          status_aprovacao: body.status,
+          data_aprovacao: body.status === 'APROVADA' ? new Date() : null,
+          updated_at: new Date(),
+        },
+      });
+
+      if (body.status === 'APROVADA') {
+        await prisma.licitacao.update({
+          where: { id: anterior.licitacao_id },
+          data: { status_funil: 'AGUARDANDO_APROVACAO', updated_at: new Date() },
+        });
+      }
+
+      await registrarAuditLog({
+        empresaId,
+        tabelaAfetada: 'propostas',
+        registroId: id,
+        acao: `PROPOSTA_${body.status}`,
+        dadosAnteriores: { status_aprovacao: anterior.status_aprovacao },
+        dadosNovos: { status_aprovacao: body.status },
+      });
+
+      return { success: true, data: atualizada };
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  // 5B. CÁLCULO E SIMULAÇÃO DE PREÇO (SHARED LOGIC)
   app.post('/api/precificacao/calcular', async (request: FastifyRequest, reply: FastifyReply) => {
     const body = request.body as any;
     try {

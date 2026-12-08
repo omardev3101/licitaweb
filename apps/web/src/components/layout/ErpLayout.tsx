@@ -26,7 +26,7 @@ interface NavItem {
 
 const navItemsBase: NavItem[] = [
   { id: 'radar', label: 'Radar & Pipeline PNCP', icon: Radar, badgeColor: 'bg-blue-600' },
-  { id: 'precificacao', label: 'Revisão & Precificação', icon: FileSpreadsheet, badge: '4 pendentes', badgeColor: 'bg-amber-500' },
+  { id: 'precificacao', label: 'Revisão & Precificação', icon: FileSpreadsheet, badgeColor: 'bg-amber-500' },
   { id: 'cofre', label: 'Cofre Documental & Atestados', icon: FileCheck2 },
   { id: 'catalogo', label: 'Catálogo de Produtos & Custos', icon: Package },
   { id: 'disputas', label: 'Sala de Envios & Contratos', icon: SendHorizontal },
@@ -67,6 +67,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [novosEditaisCount, setNovosEditaisCount] = useState<number>(0);
+  const [precificacaoCount, setPrecificacaoCount] = useState<number>(0);
 
   useEffect(() => {
     const onLicitacoesUpdated = (ev: Event) => {
@@ -75,15 +76,29 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
         setNovosEditaisCount(detail.novos);
       }
     };
+    const onPrecificacaoUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail && typeof detail.total === 'number') {
+        setPrecificacaoCount(detail.total);
+      }
+    };
     window.addEventListener('licitaweb:licitacoes_updated', onLicitacoesUpdated);
-    return () => window.removeEventListener('licitaweb:licitacoes_updated', onLicitacoesUpdated);
+    window.addEventListener('licitaweb:precificacao_updated', onPrecificacaoUpdated);
+    return () => {
+      window.removeEventListener('licitaweb:licitacoes_updated', onLicitacoesUpdated);
+      window.removeEventListener('licitaweb:precificacao_updated', onPrecificacaoUpdated);
+    };
   }, []);
 
-  const navItems = navItemsBase.map((item) =>
-    item.id === 'radar' && novosEditaisCount > 0
-      ? { ...item, badge: `${novosEditaisCount} novos` }
-      : item
-  );
+  const navItems = navItemsBase.map((item) => {
+    if (item.id === 'radar' && novosEditaisCount > 0) {
+      return { ...item, badge: `${novosEditaisCount} novos` };
+    }
+    if (item.id === 'precificacao' && precificacaoCount > 0) {
+      return { ...item, badge: `${precificacaoCount} ${precificacaoCount === 1 ? 'edital' : 'editais'}` };
+    }
+    return item;
+  });
 
   // Carrega empresas do PostgreSQL ao iniciar o ERP
   useEffect(() => {
