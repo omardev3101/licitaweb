@@ -3,9 +3,14 @@ import { prisma } from '../config/database.js';
 import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
 import { executarCacadorPNCP } from '../agents/cacador.agent.js';
+import {
+  consultarCnpjReceitaFederal,
+  sincronizarFiltroRadarPorCnaes,
+  CnaeRegistro,
+} from './cnae.service.js';
 
 export function registerRoutes(app: FastifyInstance) {
-  // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS)
+  // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS + TODOS OS CNAEs)
   app.get('/api/cnpj/:cnpj', async (request: FastifyRequest, reply: FastifyReply) => {
     const { cnpj } = request.params as { cnpj: string };
     const cleanedCnpj = cnpj.replace(/\D/g, '');
@@ -17,118 +22,13 @@ export function registerRoutes(app: FastifyInstance) {
       });
     }
 
-    try {
-      // 1ª Tentativa: BrasilAPI (Rápida, sem rate limit rígido, dados oficiais da RFB)
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-      const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cleanedCnpj}`, {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'LicitaWeb-ERP/1.0' },
-      });
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-        const data = (await response.json()) as any;
-
-        let porteNormalizado: 'ME' | 'EPP' | 'DEMAIS' = 'DEMAIS';
-        const porteStr = String(data.porte || '').toUpperCase();
-        if (porteStr.includes('ME') || porteStr === '01' || data.opcao_pelo_mei) {
-          porteNormalizado = 'ME';
-        } else if (porteStr.includes('EPP') || porteStr === '03') {
-          porteNormalizado = 'EPP';
-        }
-
-        const regimeTributario = data.opcao_pelo_simples ? 'Simples Nacional' : 'Lucro Presumido';
-
-        const formattedCnpj = cleanedCnpj.replace(
-          /^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,
-          '$1.$2.$3/$4-$5'
-        );
-
-        let telefone = '';
-        if (data.ddd_telefone_1) {
-          const t = data.ddd_telefone_1.trim();
-          telefone = t.length >= 10 ? `(${t.slice(0, 2)}) ${t.slice(2)}` : t;
-        }
-
-        return {
-          success: true,
-          origem: 'Receita Federal do Brasil (via BrasilAPI)',
-          data: {
-            razao_social: data.razao_social || data.nome_fantasia || '',
-            nome_fantasia: data.nome_fantasia || '',
-            cnpj: formattedCnpj,
-            porte: porteNormalizado,
-            regime_tributario: regimeTributario,
-            email_contato: data.email || '',
-            telefone_contato: telefone,
-            endereco: {
-              cep: data.cep || '',
-              logradouro: data.logradouro || '',
-              numero: data.numero || '',
-              complemento: data.complemento || '',
-              bairro: data.bairro || '',
-              cidade: data.municipio || '',
-              uf: data.uf || '',
-            },
-            cnae_principal: data.cnae_fiscal_descricao || '',
-            situacao_cadastral: data.descricao_situacao_cadastral || 'ATIVA',
-            data_situacao: data.data_situacao_cadastral || '',
-          },
-        };
-      }
-    } catch {
-      // Prossegue para o fallback
-    }
-
-    // 2ª Tentativa de Fallback: ReceitaWS
-    try {
-      const responseRws = await fetch(`https://receitaws.com.br/v1/cnpj/${cleanedCnpj}`, {
-        headers: { 'User-Agent': 'LicitaWeb-ERP/1.0' },
-      });
-
-      if (responseRws.ok) {
-        const dataRws = (await responseRws.json()) as any;
-        if (dataRws.status !== 'ERROR') {
-          let porteNormalizado: 'ME' | 'EPP' | 'DEMAIS' = 'DEMAIS';
-          const porteStr = String(dataRws.porte || '').toUpperCase();
-          if (porteStr.includes('MICRO') || porteStr.includes('ME')) {
-            porteNormalizado = 'ME';
-          } else if (porteStr.includes('PEQUENO') || porteStr.includes('EPP')) {
-            porteNormalizado = 'EPP';
-          }
-
-          const regime = dataRws.simples?.optante ? 'Simples Nacional' : 'Lucro Presumido';
-
-          return {
-            success: true,
-            origem: 'Receita Federal do Brasil (via ReceitaWS)',
-            data: {
-              razao_social: dataRws.nome || '',
-              nome_fantasia: dataRws.fantasia || '',
-              cnpj: dataRws.cnpj || cleanedCnpj,
-              porte: porteNormalizado,
-              regime_tributario: regime,
-              email_contato: dataRws.email || '',
-              telefone_contato: dataRws.telefone || '',
-              endereco: {
-                cep: dataRws.cep ? dataRws.cep.replace('.', '') : '',
-                logradouro: dataRws.logradouro || '',
-                numero: dataRws.numero || '',
-                complemento: dataRws.complemento || '',
-                bairro: dataRws.bairro || '',
-                cidade: dataRws.municipio || '',
-                uf: dataRws.uf || '',
-              },
-              cnae_principal: dataRws.atividade_principal?.[0]?.text || '',
-              situacao_cadastral: dataRws.situacao || 'ATIVA',
-            },
-          };
-        }
-      }
-    } catch {
-      // Falha nos serviços externos
+    const resultado = await consultarCnpjReceitaFederal(cleanedCnpj);
+    if (resultado) {
+      return {
+        success: true,
+        origem: resultado.origem,
+        data: resultado.data,
+      };
     }
 
     return reply.status(502).send({
@@ -186,9 +86,15 @@ export function registerRoutes(app: FastifyInstance) {
           telefone_contato: data.telefone_contato,
           endereco_json: data.endereco_json as any,
           dados_bancarios_json: data.dados_bancarios_json as any,
+          cnaes_json: (data.cnaes_json || []) as any,
           ativo: data.ativo,
         },
       });
+
+      // Sincroniza filtro automático do Radar baseado nos CNAEs da empresa
+      if (Array.isArray(data.cnaes_json) && data.cnaes_json.length > 0) {
+        await sincronizarFiltroRadarPorCnaes(novaEmpresa.id, data.cnaes_json as CnaeRegistro[]);
+      }
 
       // 2. Se houver dados ou arquivo de Certificado A1 (.pfx), grava na tabela certificados_digitais
       if (rawBody.certificado_nome || rawBody.arquivo_pfx_nome || rawBody.arquivo_pfx_base64) {
@@ -270,10 +176,15 @@ export function registerRoutes(app: FastifyInstance) {
           telefone_contato: data.telefone_contato,
           endereco_json: data.endereco_json as any,
           dados_bancarios_json: data.dados_bancarios_json as any,
+          ...(data.cnaes_json !== undefined ? { cnaes_json: data.cnaes_json as any } : {}),
           ativo: data.ativo,
           updated_at: new Date(),
         },
       });
+
+      if (data.cnaes_json !== undefined) {
+        await sincronizarFiltroRadarPorCnaes(id, data.cnaes_json as CnaeRegistro[]);
+      }
 
       // Atualiza ou insere certificado caso fornecido
       if (rawBody.certificado_nome || rawBody.arquivo_pfx_nome) {
@@ -361,6 +272,68 @@ export function registerRoutes(app: FastifyInstance) {
       return reply.status(500).send({
         success: false,
         error: `Falha ao inativar empresa no PostgreSQL: ${err.message || err}`,
+      });
+    }
+  });
+
+  // SINCRONIZAR TODOS OS CNAEs DA EMPRESA VIA RECEITA FEDERAL + FILTRO DO RADAR
+  app.post('/api/empresas/:id/sincronizar-cnaes', async (request: FastifyRequest, reply: FastifyReply) => {
+    const { id } = request.params as { id: string };
+    try {
+      const empresa = await prisma.empresa.findFirst({
+        where: { id, deleted_at: null },
+      });
+
+      if (!empresa) {
+        return reply.status(404).send({ success: false, error: 'Empresa não encontrada no banco.' });
+      }
+
+      const consulta = await consultarCnpjReceitaFederal(empresa.cnpj);
+      if (!consulta || !consulta.data.cnaes || consulta.data.cnaes.length === 0) {
+        return reply.status(502).send({
+          success: false,
+          error: `Não foi possível obter os CNAEs do CNPJ ${empresa.cnpj} na Receita Federal (verifique se é um CNPJ real ativo). Você também pode adicionar os CNAEs manualmente na edição da empresa.`,
+        });
+      }
+
+      const cnaesNovos = consulta.data.cnaes;
+      const atualizada = await prisma.empresa.update({
+        where: { id },
+        data: {
+          cnaes_json: cnaesNovos as any,
+          updated_at: new Date(),
+        },
+        include: { certificados: { where: { deleted_at: null } } },
+      });
+
+      const filtroSync = await sincronizarFiltroRadarPorCnaes(id, cnaesNovos);
+
+      await registrarAuditLog({
+        empresaId: id,
+        tabelaAfetada: 'empresas',
+        registroId: id,
+        acao: 'SINCRONIZACAO_CNAES_RFB',
+        dadosAnteriores: { cnaes_json: empresa.cnaes_json },
+        dadosNovos: {
+          origem: consulta.origem,
+          total_cnaes: cnaesNovos.length,
+          cnaes_json: cnaesNovos,
+          palavras_chave_radar: filtroSync?.palavras_chave_inclusao || [],
+        },
+      });
+
+      return {
+        success: true,
+        origem: consulta.origem,
+        total_cnaes: cnaesNovos.length,
+        palavras_chave_radar: filtroSync?.palavras_chave_inclusao || [],
+        data: atualizada,
+      };
+    } catch (err: any) {
+      app.log.error(err, '[POST /api/empresas/:id/sincronizar-cnaes] Erro ao sincronizar CNAEs');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao sincronizar CNAEs da empresa: ${err.message || err}`,
       });
     }
   });
@@ -646,6 +619,8 @@ export function registerRoutes(app: FastifyInstance) {
       codigoModalidade?: number;
       palavraChave?: string;
       tamanhoPagina?: number;
+      usarCnaesEmpresa?: boolean;
+      cnaesSelecionados?: string[];
     };
 
     try {
@@ -655,14 +630,21 @@ export function registerRoutes(app: FastifyInstance) {
         codigoModalidade: body.codigoModalidade ? Number(body.codigoModalidade) : 6,
         palavraChave: body.palavraChave,
         tamanhoPagina: body.tamanhoPagina ? Number(body.tamanhoPagina) : 15,
+        usarCnaesEmpresa: body.usarCnaesEmpresa,
+        cnaesSelecionados: Array.isArray(body.cnaesSelecionados) ? body.cnaesSelecionados : undefined,
       });
+
+      const sufixoCnae =
+        resultado.cnaesAplicados.length > 0
+          ? ` filtrados por ${resultado.cnaesAplicados.length} CNAE(s) da empresa`
+          : '';
 
       return {
         success: true,
         message:
           resultado.novosCapturados > 0
-            ? `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.novosCapturados} novo(s) edital(is) reais capturados e gravados no PostgreSQL!`
-            : `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.consultados} editais analisados (${resultado.jaExistentes} já estavam no seu radar).`,
+            ? `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.novosCapturados} novo(s) edital(is) reais${sufixoCnae} gravados no PostgreSQL!`
+            : `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.consultados} editais analisados${sufixoCnae} (${resultado.jaExistentes} já estavam no radar).`,
         ...resultado,
       };
     } catch (err: any) {

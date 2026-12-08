@@ -5,6 +5,13 @@ export const MultiEmpresaHeaderSchema = z.object({
   'x-empresa-id': z.string().uuid({ message: 'x-empresa-id deve ser um UUID válido' }),
 });
 
+export const CnaeItemSchema = z.object({
+  codigo: z.string().min(4),
+  descricao: z.string().min(2),
+  tipo: z.enum(['PRINCIPAL', 'SECUNDARIO']).default('SECUNDARIO'),
+  ativo_radar: z.boolean().default(true),
+});
+
 // Schemas Zod para CRUDs e Operações
 export const EmpresaSchema = z.object({
   razao_social: z.string().min(2, 'Razão social obrigatória'),
@@ -18,6 +25,7 @@ export const EmpresaSchema = z.object({
   telefone_contato: z.string().optional().nullable(),
   endereco_json: z.record(z.any()).default({}),
   dados_bancarios_json: z.record(z.any()).default({}),
+  cnaes_json: z.array(CnaeItemSchema).default([]),
   ativo: z.boolean().default(true),
 });
 

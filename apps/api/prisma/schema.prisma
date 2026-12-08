@@ -146,6 +146,7 @@ model Empresa {
   telefone_contato     String?                @db.VarChar(50)
   endereco_json        Json                   @default("{}")
   dados_bancarios_json Json                   @default("{}")
+  cnaes_json           Json                   @default("[]")
   ativo                Boolean                @default(true)
   created_at           DateTime               @default(now()) @db.Timestamptz(6)
   updated_at           DateTime               @default(now()) @db.Timestamptz(6)

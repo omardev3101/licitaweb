@@ -16,9 +16,17 @@ import {
   Trash2,
   MapPin,
   Filter,
+  Tags,
 } from 'lucide-react';
 import { formatarBRL } from '@licitaweb/shared';
 import { api } from '../lib/api';
+
+interface CnaeEmpresaItem {
+  codigo: string;
+  descricao: string;
+  tipo: 'PRINCIPAL' | 'SECUNDARIO';
+  ativo_radar?: boolean;
+}
 
 interface OrgaoPublicoDTO {
   id: string;
@@ -155,6 +163,27 @@ export const RadarPipelinePage = () => {
   const [filtroModalidade, setFiltroModalidade] = useState<number>(6);
   const [filtroPalavraChave, setFiltroPalavraChave] = useState<string>('');
 
+  // Filtro por CNAEs da empresa ativa
+  const [cnaesEmpresa, setCnaesEmpresa] = useState<CnaeEmpresaItem[]>([]);
+  const [usarCnaesEmpresa, setUsarCnaesEmpresa] = useState<boolean>(true);
+  const [cnaesSelecionados, setCnaesSelecionados] = useState<string[]>([]);
+
+  const carregarCnaesEmpresaAtiva = useCallback(async (empresaId: string) => {
+    try {
+      const res = await api.get('/empresas');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const emp = res.data.data.find((e: any) => e.id === empresaId) || res.data.data[0];
+        const lista: CnaeEmpresaItem[] = Array.isArray(emp?.cnaes_json) ? emp.cnaes_json : [];
+        setCnaesEmpresa(lista);
+        const ativos = lista.filter((c) => c.ativo_radar !== false).map((c) => c.codigo);
+        setCnaesSelecionados(ativos);
+        setUsarCnaesEmpresa(ativos.length > 0);
+      }
+    } catch {
+      // ignora
+    }
+  }, []);
+
   const garantirEmpresaAtiva = useCallback(async (): Promise<string | null> => {
     const existing = localStorage.getItem('@licitaweb:empresa_ativa_id');
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -185,6 +214,7 @@ export const RadarPipelinePage = () => {
         setLicitacoes([]);
         return;
       }
+      carregarCnaesEmpresaAtiva(empresaId);
       const res = await api.get('/licitacoes', {
         headers: { 'x-empresa-id': empresaId },
       });
@@ -208,7 +238,11 @@ export const RadarPipelinePage = () => {
     carregarLicitacoes();
     const onEmpresaChanged = () => carregarLicitacoes();
     window.addEventListener('licitaweb:empresa_ativa_changed', onEmpresaChanged);
-    return () => window.removeEventListener('licitaweb:empresa_ativa_changed', onEmpresaChanged);
+    window.addEventListener('licitaweb:empresas_updated', onEmpresaChanged);
+    return () => {
+      window.removeEventListener('licitaweb:empresa_ativa_changed', onEmpresaChanged);
+      window.removeEventListener('licitaweb:empresas_updated', onEmpresaChanged);
+    };
   }, [carregarLicitacoes]);
 
   const handleRunHunter = async () => {
@@ -232,6 +266,8 @@ export const RadarPipelinePage = () => {
           codigoModalidade: filtroModalidade,
           palavraChave: filtroPalavraChave.trim() || undefined,
           tamanhoPagina: 15,
+          usarCnaesEmpresa: usarCnaesEmpresa && cnaesSelecionados.length > 0,
+          cnaesSelecionados: usarCnaesEmpresa ? cnaesSelecionados : [],
         },
         {
           headers: { 'x-empresa-id': empresaId },
@@ -431,7 +467,7 @@ export const RadarPipelinePage = () => {
 
           <input
             type="text"
-            placeholder="Palavra-chave no PNCP (ex: informática, saúde, obra...)"
+            placeholder="Palavra-chave extra no PNCP (ex: informática, saúde, obra...)"
             value={filtroPalavraChave}
             onChange={(e) => setFiltroPalavraChave(e.target.value)}
             onKeyDown={(e) => {
@@ -439,6 +475,93 @@ export const RadarPipelinePage = () => {
             }}
             className="flex-1 min-w-[240px] text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-slate-800 placeholder-slate-400 outline-none focus:border-blue-500"
           />
+        </div>
+
+        {/* Barra de Filtro por CNAEs da Empresa Ativa */}
+        <div className="mt-3 p-3 bg-blue-50/60 border border-blue-200/80 rounded-xl space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={usarCnaesEmpresa && cnaesEmpresa.length > 0}
+                disabled={cnaesEmpresa.length === 0}
+                onChange={(e) => setUsarCnaesEmpresa(e.target.checked)}
+                className="rounded border-blue-300 text-blue-600 focus:ring-blue-500"
+              />
+              <Tags className="w-3.5 h-3.5 text-blue-600" />
+              <span>
+                Filtrar busca pelos CNAEs da empresa ativa{' '}
+                {cnaesEmpresa.length > 0 && (
+                  <span className="text-blue-700 font-mono">
+                    ({usarCnaesEmpresa ? cnaesSelecionados.length : 0}/{cnaesEmpresa.length} selecionados)
+                  </span>
+                )}
+              </span>
+            </label>
+
+            {cnaesEmpresa.length > 0 && (
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUsarCnaesEmpresa(true);
+                    setCnaesSelecionados(cnaesEmpresa.map((c) => c.codigo));
+                  }}
+                  className="text-blue-700 hover:underline font-semibold"
+                >
+                  Selecionar todos
+                </button>
+                <span className="text-slate-400">&bull;</span>
+                <button
+                  type="button"
+                  onClick={() => setUsarCnaesEmpresa(false)}
+                  className="text-slate-500 hover:underline"
+                >
+                  Ignorar CNAEs nesta busca
+                </button>
+              </div>
+            )}
+          </div>
+
+          {cnaesEmpresa.length === 0 ? (
+            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              Esta empresa ainda não possui CNAEs sincronizados. Acesse <strong>Empresas & Certificados A1</strong> e clique em{' '}
+              <strong>"Sincronizar CNAEs (Receita)"</strong> para ativar o filtro automático por ramo de atividade.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-0.5">
+              {cnaesEmpresa.map((cnae) => {
+                const selecionado = usarCnaesEmpresa && cnaesSelecionados.includes(cnae.codigo);
+                return (
+                  <button
+                    key={cnae.codigo}
+                    type="button"
+                    onClick={() => {
+                      if (!usarCnaesEmpresa) {
+                        setUsarCnaesEmpresa(true);
+                        setCnaesSelecionados([cnae.codigo]);
+                        return;
+                      }
+                      setCnaesSelecionados((prev) =>
+                        prev.includes(cnae.codigo)
+                          ? prev.filter((cod) => cod !== cnae.codigo)
+                          : [...prev, cnae.codigo]
+                      );
+                    }}
+                    title={`${cnae.codigo} — ${cnae.descricao}`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition max-w-xs ${
+                      selecionado
+                        ? 'bg-blue-600 text-white border-blue-600 font-semibold shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                    }`}
+                  >
+                    <span className="font-mono text-[10px] opacity-90">{cnae.codigo}</span>
+                    <span className="truncate max-w-[180px]">{cnae.descricao}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {hunterFeedback && (

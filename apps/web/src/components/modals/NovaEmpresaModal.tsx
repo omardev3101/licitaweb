@@ -19,15 +19,26 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Tags,
+  Plus,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+
+export interface CnaeFormItem {
+  codigo: string;
+  descricao: string;
+  tipo: 'PRINCIPAL' | 'SECUNDARIO';
+  ativo_radar: boolean;
+}
+
+type ModalSection = 'geral' | 'endereco' | 'banco' | 'certificado' | 'cnaes';
 
 interface NovaEmpresaModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: (empresa: any) => void;
   empresaParaEditar?: any | null;
-  initialSection?: 'geral' | 'endereco' | 'banco' | 'certificado';
+  initialSection?: ModalSection;
 }
 
 export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
@@ -37,7 +48,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
   empresaParaEditar,
   initialSection = 'geral',
 }) => {
-  const [activeSection, setActiveSection] = useState<'geral' | 'endereco' | 'banco' | 'certificado'>(initialSection);
+  const [activeSection, setActiveSection] = useState<ModalSection>(initialSection);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSearchingCnpj, setIsSearchingCnpj] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -49,6 +60,12 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
   const [arquivoPfxNome, setArquivoPfxNome] = useState<string | null>(null);
   const [arquivoPfxTamanho, setArquivoPfxTamanho] = useState<string | null>(null);
   const [arquivoPfxBase64, setArquivoPfxBase64] = useState<string | null>(null);
+
+  // CNAEs (Principal + Secundários) usados como filtro no Radar de Editais
+  const [cnaes, setCnaes] = useState<CnaeFormItem[]>([]);
+  const [novoCnaeCodigo, setNovoCnaeCodigo] = useState('');
+  const [novoCnaeDescricao, setNovoCnaeDescricao] = useState('');
+  const [novoCnaeTipo, setNovoCnaeTipo] = useState<'PRINCIPAL' | 'SECUNDARIO'>('SECUNDARIO');
 
   const [cnpjFeedback, setCnpjFeedback] = useState<{
     tipo: 'success' | 'warning' | 'error';
@@ -129,6 +146,10 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
         setArquivoPfxTamanho(null);
         setArquivoPfxBase64(null);
       }
+
+      setCnaes(Array.isArray(empresaParaEditar.cnaes_json) ? empresaParaEditar.cnaes_json : []);
+      setNovoCnaeCodigo('');
+      setNovoCnaeDescricao('');
 
       setCnpjFeedback(null);
       setErrorMessage(null);
@@ -233,6 +254,29 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
             tel = rawTel.length >= 10 ? `(${rawTel.slice(0, 2)}) ${rawTel.slice(2)}` : rawTel;
           }
 
+          const formatCnaeCode = (raw: any) => {
+            const d = String(raw || '').replace(/\D/g, '');
+            return d.length === 7 ? `${d.slice(0, 4)}-${d.slice(4, 5)}/${d.slice(5, 7)}` : String(raw || '').trim();
+          };
+          const cnaesDirect: CnaeFormItem[] = [];
+          if (directData.cnae_fiscal || directData.cnae_fiscal_descricao) {
+            cnaesDirect.push({
+              codigo: formatCnaeCode(directData.cnae_fiscal),
+              descricao: String(directData.cnae_fiscal_descricao || '').trim(),
+              tipo: 'PRINCIPAL',
+              ativo_radar: true,
+            });
+          }
+          if (Array.isArray(directData.cnaes_secundarios)) {
+            for (const s of directData.cnaes_secundarios) {
+              const cod = formatCnaeCode(s.codigo);
+              const desc = String(s.descricao || '').trim();
+              if (cod && desc && desc !== 'Não informada' && !cnaesDirect.some((c) => c.codigo === cod)) {
+                cnaesDirect.push({ codigo: cod, descricao: desc, tipo: 'SECUNDARIO', ativo_radar: true });
+              }
+            }
+          }
+
           preencherDadosReceita({
             razao_social: directData.razao_social || directData.nome_fantasia || '',
             nome_fantasia: directData.nome_fantasia || '',
@@ -250,6 +294,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
               cidade: directData.municipio || '',
               uf: directData.uf || '',
             },
+            cnaes: cnaesDirect,
             situacao_cadastral: directData.descricao_situacao_cadastral || 'ATIVA',
           });
           return;
@@ -286,11 +331,38 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
       uf: dados.endereco?.uf || prev.uf,
     }));
 
+    if (Array.isArray(dados.cnaes) && dados.cnaes.length > 0) {
+      setCnaes(dados.cnaes);
+    }
+
+    const qtdCnaes = Array.isArray(dados.cnaes) ? dados.cnaes.length : 0;
     setCnpjFeedback({
       tipo: 'success',
-      mensagem: `Dados carregados com sucesso da Receita Federal! Razão Social, Endereço e Porte foram preenchidos. Todos os campos continuam editáveis.`,
+      mensagem: `Dados carregados com sucesso da Receita Federal! Razão Social, Endereço, Porte${qtdCnaes > 0 ? ` e ${qtdCnaes} CNAE(s)` : ''} foram preenchidos e ativados para o Radar.`,
       situacao: dados.situacao_cadastral,
     });
+  };
+
+  const handleAdicionarCnaeManual = () => {
+    const cod = novoCnaeCodigo.trim();
+    const desc = novoCnaeDescricao.trim();
+    if (!cod || !desc) return;
+    setCnaes((prev) => [
+      ...prev.filter((c) => c.codigo !== cod),
+      { codigo: cod, descricao: desc, tipo: novoCnaeTipo, ativo_radar: true },
+    ]);
+    setNovoCnaeCodigo('');
+    setNovoCnaeDescricao('');
+  };
+
+  const handleToggleCnaeRadar = (codigo: string) => {
+    setCnaes((prev) =>
+      prev.map((c) => (c.codigo === codigo ? { ...c, ativo_radar: !c.ativo_radar } : c))
+    );
+  };
+
+  const handleRemoverCnae = (codigo: string) => {
+    setCnaes((prev) => prev.filter((c) => c.codigo !== codigo));
   };
 
   const handleLimparFormulario = () => {
@@ -322,6 +394,9 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
     setArquivoPfxNome(null);
     setArquivoPfxTamanho(null);
     setArquivoPfxBase64(null);
+    setCnaes([]);
+    setNovoCnaeCodigo('');
+    setNovoCnaeDescricao('');
     setCnpjFeedback(null);
     setErrorMessage(null);
   };
@@ -363,6 +438,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
         conta: formData.conta,
         chave_pix: formData.chave_pix,
       },
+      cnaes_json: cnaes,
       certificado_nome: formData.certificado_nome || null,
       certificado_senha: formData.certificado_senha || null,
       certificado_validade: formData.certificado_validade || null,
@@ -483,17 +559,29 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
           <button
             type="button"
             onClick={() => setActiveSection('certificado')}
-            className={`flex-1 py-3 px-4 text-center border-b-2 transition flex items-center justify-center gap-2 ${
+            className={`flex-1 py-3 px-3 text-center border-b-2 transition flex items-center justify-center gap-1.5 ${
               activeSection === 'certificado'
                 ? 'border-blue-600 text-blue-600 bg-white'
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
             <KeyRound className="w-4 h-4" />
-            4. Certificado A1 (.pfx)
+            4. Certificado A1
             {arquivoPfxNome && (
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('cnaes')}
+            className={`flex-1 py-3 px-3 text-center border-b-2 transition flex items-center justify-center gap-1.5 ${
+              activeSection === 'cnaes'
+                ? 'border-blue-600 text-blue-600 bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Tags className="w-4 h-4" />
+            5. CNAEs ({cnaes.length})
           </button>
         </div>
 
@@ -1007,6 +1095,140 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
             </div>
           )}
 
+          {/* ABA 5: CNAEs & ATIVIDADES (FILTRO DO RADAR PNCP) */}
+          {activeSection === 'cnaes' && (
+            <div className="space-y-4 text-xs animate-in fade-in duration-150">
+              <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-blue-900 flex items-center gap-1.5">
+                    <Tags className="w-4 h-4 text-blue-600" />
+                    CNAEs da Empresa como Filtro de Editais (PNCP)
+                  </h4>
+                  <p className="text-[11px] text-blue-700 mt-0.5">
+                    Todos os CNAEs marcados abaixo são usados automaticamente pelo Agente Caçador para encontrar licitações compatíveis com o ramo da empresa.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => consultarReceitaFederal()}
+                  disabled={isSearchingCnpj}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold flex-shrink-0 transition disabled:opacity-50"
+                >
+                  {isSearchingCnpj ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                  Buscar CNAEs na Receita
+                </button>
+              </div>
+
+              {/* Adicionar CNAE manualmente */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <span className="text-[11px] font-bold text-slate-700 block">Adicionar CNAE manualmente</span>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Código (ex: 6201-5/01)"
+                    value={novoCnaeCodigo}
+                    onChange={(e) => setNovoCnaeCodigo(e.target.value)}
+                    className="sm:col-span-3 px-2.5 py-2 border border-slate-300 rounded-lg outline-none font-mono bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Descrição da atividade econômica..."
+                    value={novoCnaeDescricao}
+                    onChange={(e) => setNovoCnaeDescricao(e.target.value)}
+                    className="sm:col-span-5 px-2.5 py-2 border border-slate-300 rounded-lg outline-none bg-white"
+                  />
+                  <select
+                    value={novoCnaeTipo}
+                    onChange={(e) => setNovoCnaeTipo(e.target.value as 'PRINCIPAL' | 'SECUNDARIO')}
+                    className="sm:col-span-2 px-2 py-2 border border-slate-300 rounded-lg outline-none bg-white"
+                  >
+                    <option value="PRINCIPAL">Principal</option>
+                    <option value="SECUNDARIO">Secundário</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAdicionarCnaeManual}
+                    className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Incluir
+                  </button>
+                </div>
+              </div>
+
+              {/* Lista de CNAEs */}
+              {cnaes.length === 0 ? (
+                <div className="p-6 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-400">
+                  Nenhum CNAE carregado ainda. Clique em <strong>"Buscar CNAEs na Receita"</strong> acima ou adicione manualmente.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>
+                      <strong>{cnaes.filter((c) => c.ativo_radar !== false).length}</strong> de{' '}
+                      <strong>{cnaes.length}</strong> CNAE(s) ativos para filtro no Radar
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCnaes((prev) => prev.map((c) => ({ ...c, ativo_radar: true })))}
+                        className="text-blue-600 hover:underline font-semibold"
+                      >
+                        Marcar todos
+                      </button>
+                      <span>&bull;</span>
+                      <button
+                        type="button"
+                        onClick={() => setCnaes((prev) => prev.map((c) => ({ ...c, ativo_radar: false })))}
+                        className="text-slate-500 hover:underline"
+                      >
+                        Desmarcar todos
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
+                    {cnaes.map((cnae) => (
+                      <div key={cnae.codigo} className="p-2.5 flex items-center justify-between gap-3 hover:bg-slate-50">
+                        <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={cnae.ativo_radar !== false}
+                            onChange={() => handleToggleCnaeRadar(cnae.codigo)}
+                            className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-bold text-slate-800">{cnae.codigo}</span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  cnae.tipo === 'PRINCIPAL'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {cnae.tipo === 'PRINCIPAL' ? 'Principal' : 'Secundário'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mt-0.5">{cnae.descricao}</p>
+                          </div>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoverCnae(cnae.codigo)}
+                          title="Remover CNAE"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Footer de Ações do Modal */}
           <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
             <button
@@ -1022,7 +1244,7 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const sections: Array<'geral' | 'endereco' | 'banco' | 'certificado'> = ['geral', 'endereco', 'banco', 'certificado'];
+                    const sections: ModalSection[] = ['geral', 'endereco', 'banco', 'certificado', 'cnaes'];
                     const idx = sections.indexOf(activeSection);
                     if (idx > 0) setActiveSection(sections[idx - 1]);
                   }}
@@ -1032,11 +1254,11 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
                 </button>
               )}
 
-              {activeSection !== 'certificado' ? (
+              {activeSection !== 'cnaes' && (
                 <button
                   type="button"
                   onClick={() => {
-                    const sections: Array<'geral' | 'endereco' | 'banco' | 'certificado'> = ['geral', 'endereco', 'banco', 'certificado'];
+                    const sections: ModalSection[] = ['geral', 'endereco', 'banco', 'certificado', 'cnaes'];
                     const idx = sections.indexOf(activeSection);
                     if (idx < sections.length - 1) setActiveSection(sections[idx + 1]);
                   }}
@@ -1044,7 +1266,9 @@ export const NovaEmpresaModal: React.FC<NovaEmpresaModalProps> = ({
                 >
                   Próximo Passo &rarr;
                 </button>
-              ) : (
+              )}
+
+              {(activeSection === 'cnaes' || Boolean(empresaParaEditar)) && (
                 <button
                   type="submit"
                   disabled={isSubmitting}

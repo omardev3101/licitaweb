@@ -37,6 +37,7 @@ CREATE TABLE empresas (
     telefone_contato VARCHAR(50),
     endereco_json JSONB NOT NULL DEFAULT '{}',
     dados_bancarios_json JSONB NOT NULL DEFAULT '{}',
+    cnaes_json JSONB NOT NULL DEFAULT '[]',
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

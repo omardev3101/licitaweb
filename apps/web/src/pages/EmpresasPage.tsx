@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Building2, KeyRound, Plus, CheckCircle, Pencil, Trash2 } from 'lucide-react';
-import { NovaEmpresaModal } from '../components/modals/NovaEmpresaModal';
+import { Building2, KeyRound, Plus, CheckCircle, Pencil, Trash2, Tags, RefreshCw, AlertCircle } from 'lucide-react';
+import { NovaEmpresaModal, CnaeFormItem } from '../components/modals/NovaEmpresaModal';
 import { api } from '../lib/api';
 
 interface EmpresaItem {
@@ -28,6 +28,7 @@ interface EmpresaItem {
     conta?: string;
     chave_pix?: string;
   };
+  cnaes_json?: CnaeFormItem[];
   certificados?: Array<{
     id: string;
     nome_identificacao: string;
@@ -119,8 +120,11 @@ export const EmpresasPage = () => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [empresaEmEdicao, setEmpresaEmEdicao] = useState<EmpresaItem | null>(null);
-  const [modalSection, setModalSection] = useState<'geral' | 'certificado'>('geral');
+  const [modalSection, setModalSection] = useState<'geral' | 'certificado' | 'cnaes'>('geral');
   const [sucessoMsg, setSucessoMsg] = useState<string | null>(null);
+  const [erroMsg, setErroMsg] = useState<string | null>(null);
+  const [syncingCnaeId, setSyncingCnaeId] = useState<string | null>(null);
+  const [expandedCnaes, setExpandedCnaes] = useState<Record<string, boolean>>({});
 
   const handleAbrirCriacao = () => {
     setEmpresaEmEdicao(null);
@@ -128,10 +132,43 @@ export const EmpresasPage = () => {
     setIsModalOpen(true);
   };
 
-  const handleAbrirEdicao = (empresa: EmpresaItem, section: 'geral' | 'certificado' = 'geral') => {
+  const handleAbrirEdicao = (empresa: EmpresaItem, section: 'geral' | 'certificado' | 'cnaes' = 'geral') => {
     setEmpresaEmEdicao(empresa);
     setModalSection(section);
     setIsModalOpen(true);
+  };
+
+  const handleSincronizarCnaes = async (empresa: EmpresaItem) => {
+    setSyncingCnaeId(empresa.id);
+    setErroMsg(null);
+    setSucessoMsg(null);
+    try {
+      const res = await api.post(`/empresas/${empresa.id}/sincronizar-cnaes`);
+      if (res.data?.success && res.data.data) {
+        const atualizada: EmpresaItem = res.data.data;
+        setEmpresas((prev) => {
+          const novas = prev.map((e) => (e.id === atualizada.id ? atualizada : e));
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(novas));
+            window.dispatchEvent(new Event('licitaweb:empresas_updated'));
+          } catch {}
+          return novas;
+        });
+        setSucessoMsg(
+          `${res.data.total_cnaes} CNAE(s) de "${empresa.razao_social}" sincronizados da Receita Federal e ativados como filtro no Radar!`
+        );
+        setTimeout(() => setSucessoMsg(null), 6000);
+      } else {
+        setErroMsg(res.data?.error || 'Não foi possível sincronizar os CNAEs desta empresa.');
+      }
+    } catch (err: any) {
+      setErroMsg(
+        err?.response?.data?.error ||
+          'Não foi possível buscar os CNAEs na Receita Federal para este CNPJ. Você pode adicioná-los manualmente em "Gerenciar CNAEs".'
+      );
+    } finally {
+      setSyncingCnaeId(null);
+    }
   };
 
   const handleSalvarEmpresa = (empresaSalva: any) => {
@@ -216,6 +253,18 @@ export const EmpresasPage = () => {
         </div>
       )}
 
+      {erroMsg && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs font-medium flex items-center justify-between gap-2 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+            <span>{erroMsg}</span>
+          </div>
+          <button onClick={() => setErroMsg(null)} className="text-amber-700 hover:underline font-bold">
+            Fechar
+          </button>
+        </div>
+      )}
+
       {/* Grid de Empresas Cadastradas */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {empresas.map((empresa, idx) => {
@@ -287,6 +336,96 @@ export const EmpresasPage = () => {
                   </div>
                 )}
               </div>
+
+              {/* Bloco de CNAEs (Filtro Automático de Editais) */}
+              {(() => {
+                const cnaesList = Array.isArray(empresa.cnaes_json) ? empresa.cnaes_json : [];
+                const ativosCount = cnaesList.filter((c) => c.ativo_radar !== false).length;
+                const isExpanded = Boolean(expandedCnaes[empresa.id]);
+                const visiveis = isExpanded ? cnaesList : cnaesList.slice(0, 3);
+                const isSyncing = syncingCnaeId === empresa.id;
+
+                return (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="p-3 bg-blue-50/50 rounded-lg border border-blue-200/70 text-xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                          <Tags className="w-4 h-4 text-blue-600" />
+                          <span>CNAEs (Filtro de Editais PNCP)</span>
+                        </div>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            ativosCount > 0
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {ativosCount} / {cnaesList.length} ativos no Radar
+                        </span>
+                      </div>
+
+                      {cnaesList.length === 0 ? (
+                        <p className="text-[11px] text-slate-500">
+                          Nenhum CNAE carregado. Sincronize com a Receita Federal ou cadastre manualmente para filtrar editais por ramo de atividade.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {visiveis.map((cnae) => (
+                            <div
+                              key={cnae.codigo}
+                              className={`flex items-start gap-2 text-[11px] p-1.5 rounded border ${
+                                cnae.ativo_radar !== false
+                                  ? 'bg-white border-blue-100 text-slate-700'
+                                  : 'bg-slate-100/70 border-slate-200 text-slate-400 line-through'
+                              }`}
+                            >
+                              <span className="font-mono font-bold text-blue-700 flex-shrink-0">{cnae.codigo}</span>
+                              <span className="flex-1 line-clamp-1">{cnae.descricao}</span>
+                              {cnae.tipo === 'PRINCIPAL' && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white flex-shrink-0">
+                                  Principal
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                          {cnaesList.length > 3 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedCnaes((prev) => ({ ...prev, [empresa.id]: !isExpanded }))
+                              }
+                              className="text-[11px] font-semibold text-blue-600 hover:underline"
+                            >
+                              {isExpanded
+                                ? 'Mostrar menos CNAEs'
+                                : `+ Ver todos os ${cnaesList.length} CNAEs desta empresa`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSincronizarCnaes(empresa)}
+                          disabled={isSyncing}
+                          className="flex-1 py-1.5 px-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold transition flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                          {isSyncing ? 'Buscando na Receita...' : 'Sincronizar CNAEs (Receita)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirEdicao(empresa, 'cnaes')}
+                          className="py-1.5 px-3 border border-blue-300 bg-white hover:bg-blue-50 text-blue-700 rounded-lg text-[11px] font-semibold transition"
+                        >
+                          Gerenciar CNAEs
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Bloco de Certificado A1 */}
               <div className="pt-2 border-t border-slate-100">

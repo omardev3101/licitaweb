@@ -1,5 +1,10 @@
 import { prisma } from '../config/database.js';
 import { registrarAuditLog } from '../modules/audit-log.service.js';
+import {
+  CnaeRegistro,
+  extrairPalavrasChaveDeCnaes,
+  normalizarTextoPt,
+} from '../modules/cnae.service.js';
 
 export interface CacadorParams {
   empresaId: string;
@@ -7,6 +12,8 @@ export interface CacadorParams {
   codigoModalidade?: number; // 6 = Pregão Eletrônico, 8 = Dispensa, 4 = Concorrência
   palavraChave?: string;
   tamanhoPagina?: number;
+  usarCnaesEmpresa?: boolean;
+  cnaesSelecionados?: string[];
 }
 
 interface PncpContratacao {
@@ -161,7 +168,7 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     });
   }
 
-  // Carrega filtros salvos e itens do catálogo da empresa para enriquecer o score IA
+  // Carrega filtros salvos, catálogo e CNAEs da empresa
   const [filtrosEmpresa, catalogoItens] = await Promise.all([
     prisma.filtroRadar.findMany({ where: { empresa_id: empresaId, ativo: true, deleted_at: null } }),
     prisma.catalogoItem.findMany({
@@ -171,14 +178,36 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     }),
   ]);
 
+  const todosCnaesEmpresa: CnaeRegistro[] = Array.isArray((empresa as any).cnaes_json)
+    ? ((empresa as any).cnaes_json as CnaeRegistro[])
+    : [];
+
+  const usarCnaes = params.usarCnaesEmpresa !== false;
+  let cnaesAplicados: CnaeRegistro[] = [];
+  if (usarCnaes && todosCnaesEmpresa.length > 0) {
+    if (Array.isArray(params.cnaesSelecionados) && params.cnaesSelecionados.length > 0) {
+      const codsSet = new Set(params.cnaesSelecionados);
+      cnaesAplicados = todosCnaesEmpresa.filter((c) => codsSet.has(c.codigo));
+    } else {
+      cnaesAplicados = todosCnaesEmpresa.filter((c) => c.ativo_radar !== false);
+    }
+  }
+
+  const termosPorCnae = cnaesAplicados.map((c) => ({
+    cnae: c,
+    termos: extrairPalavrasChaveDeCnaes([c]),
+  }));
+  const termosCnae = extrairPalavrasChaveDeCnaes(cnaesAplicados);
+
   // 3. Consulta à API oficial do PNCP
   const hoje = new Date();
   const dataFinalProposta = new Date(hoje.getTime() + 45 * 24 * 60 * 60 * 1000);
   const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const ufQuery = ufLimpa ? `&uf=${encodeURIComponent(ufLimpa)}` : '';
-  const maxPaginas = palavraChave ? 3 : 1;
-  const pageSize = palavraChave ? 50 : tamanhoPagina;
+  const temFiltroAtivo = Boolean(palavraChave) || termosCnae.length > 0;
+  const maxPaginas = temFiltroAtivo ? 4 : 1;
+  const pageSize = temFiltroAtivo ? 50 : tamanhoPagina;
 
   let brutos: PncpContratacao[] = [];
   let fonteUtilizada = 'PNCP (Propostas Abertas)';
@@ -206,7 +235,7 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     }
   }
 
-  // 4. Filtragem por palavra-chave (se fornecida)
+  // 4. Filtragem inteligente por CNAEs da empresa + palavra-chave manual
   const termosBusca = palavraChave
     ? palavraChave
         .split(/[,;]+/)
@@ -214,21 +243,39 @@ export async function executarCacadorPNCP(params: CacadorParams) {
         .filter(Boolean)
     : [];
 
-  let filtrados = brutos;
-  if (termosBusca.length > 0) {
-    filtrados = brutos.filter((item) => {
-      const textoCompleto = normalizarTexto(
-        `${item.objetoCompra || ''} ${item.informacaoComplementar || ''} ${item.orgaoEntidade?.razaoSocial || ''} ${item.unidadeOrgao?.municipioNome || ''}`
-      );
-      return termosBusca.some((termo) => textoCompleto.includes(termo));
-    });
-  }
+  const cnaesCasadosPorId = new Map<string, CnaeRegistro[]>();
+
+  let filtrados = brutos.filter((item) => {
+    const textoCompleto = normalizarTextoPt(
+      `${item.objetoCompra || ''} ${item.informacaoComplementar || ''} ${item.orgaoEntidade?.razaoSocial || ''} ${item.unidadeOrgao?.municipioNome || ''}`
+    );
+
+    if (termosBusca.length > 0 && !termosBusca.some((termo) => textoCompleto.includes(termo))) {
+      return false;
+    }
+
+    if (termosCnae.length > 0) {
+      const casados: CnaeRegistro[] = [];
+      for (const entry of termosPorCnae) {
+        if (entry.termos.some((termo) => textoCompleto.includes(termo))) {
+          casados.push(entry.cnae);
+        }
+      }
+      if (casados.length === 0) {
+        return false;
+      }
+      const chaveItem = item.numeroControlePNCP || `${item.orgaoEntidade?.cnpj}-${item.numeroCompra}-${item.anoCompra}`;
+      cnaesCasadosPorId.set(chaveItem, casados);
+    }
+
+    return true;
+  });
 
   // Limita a gravação por execução para manter o radar responsivo e limpo
   const selecionados = filtrados.slice(0, tamanhoPagina);
 
-  // Palavras de afinidade da empresa (filtros + catálogo)
-  const palavrasAfinidade = new Set<string>();
+  // Palavras de afinidade da empresa (filtros + catálogo + CNAEs)
+  const palavrasAfinidade = new Set<string>(termosCnae);
   for (const f of filtrosEmpresa) {
     for (const kw of f.palavras_chave_inclusao) {
       if (kw.trim().length >= 3) palavrasAfinidade.add(normalizarTexto(kw.trim()));
@@ -396,15 +443,29 @@ export async function executarCacadorPNCP(params: CacadorParams) {
       riscos.push(`Amparo legal: ${item.amparoLegal.nome}.`);
     }
 
+    const chaveItem = item.numeroControlePNCP || `${item.orgaoEntidade?.cnpj}-${item.numeroCompra}-${item.anoCompra}`;
+    const cnaesCasados = cnaesCasadosPorId.get(chaveItem) || [];
+    if (cnaesCasados.length > 0) {
+      score = Math.min(98, score + 6 + Math.min(8, cnaesCasados.length * 3));
+    }
+
+    const resumoCnae =
+      cnaesCasados.length > 0
+        ? ` Compatível com CNAE(s): ${cnaesCasados
+            .slice(0, 3)
+            .map((c) => `${c.codigo} (${c.descricao})`)
+            .join('; ')}.`
+        : '';
+
     const analise = await prisma.licitacaoAnaliseIa.create({
       data: {
         licitacao_id: novaLicitacao.id,
         score_aderencia: score,
         parecer_viabilidade: score >= 85 ? 'ALTA_ADERENCIA' : 'ANALISE_RECOMENDADA',
-        resumo_executivo: `Edital capturado automaticamente via API oficial do PNCP (${item.modalidadeNome || modalidadeEnum}) — ${nomeOrgao} (${municipio ? `${municipio}/` : ''}${ufSigla}).`,
+        resumo_executivo: `Edital capturado via API oficial do PNCP (${item.modalidadeNome || modalidadeEnum}) — ${nomeOrgao} (${municipio ? `${municipio}/` : ''}${ufSigla}).${resumoCnae}`,
         prazos_criticos_json: prazosCriticos,
         riscos_identificados_json: riscos,
-        modelo_llm_utilizado: 'cacador-pncp-v1',
+        modelo_llm_utilizado: 'cacador-pncp-cnae-v2',
       },
     });
 
@@ -442,6 +503,8 @@ export async function executarCacadorPNCP(params: CacadorParams) {
     consultados: brutos.length,
     novosCapturados,
     jaExistentes,
+    cnaesAplicados: cnaesAplicados.map((c) => ({ codigo: c.codigo, descricao: c.descricao, tipo: c.tipo })),
+    termosCnae,
     executadoEm: new Date().toISOString(),
     licitacoesNovas,
   };
