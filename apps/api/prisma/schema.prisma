@@ -272,6 +272,57 @@ model FiltroRadar {
   @@map("filtros_radar")
 }
 
+model FonteCaptacao {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nome              String         @db.VarChar(150)
+  tipo_integracao   TipoIntegracao @default(API)
+  url_base          String
+  configuracao_json Json           @default("{}")
+  ativo             Boolean        @default(true)
+  ultima_execucao   DateTime?      @db.Timestamptz(6)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime       @default(now()) @db.Timestamptz(6)
+  licitacoes        Licitacao[]
+
+  @@map("fontes_captacao")
+}
+
+model OrgaoPublico {
+  id                   String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cnpj                 String?     @unique @db.VarChar(18)
+  nome_orgao           String      @db.VarChar(255)
+  esfera               EsferaOrgao @default(MUNICIPAL)
+  uf                   String      @db.VarChar(2)
+  municipio            String?     @db.VarChar(150)
+  codigo_uasg          String?     @db.VarChar(50)
+  nota_risco_pagamento Int?        @default(3) @db.SmallInt
+  created_at           DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime    @default(now()) @db.Timestamptz(6)
+  licitacoes           Licitacao[]
+
+  @@map("orgaos_publicos")
+}
+
+model LicitacaoAnaliseIa {
+  id                          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  licitacao_id                String    @unique @db.Uuid
+  score_aderencia             Int       @db.SmallInt
+  parecer_viabilidade         String    @db.VarChar(50)
+  resumo_executivo            String
+  prazos_criticos_json        Json      @default("[]")
+  exigencias_habilitacao_json Json      @default("[]")
+  qualificacao_tecnica_json   Json      @default("[]")
+  riscos_identificados_json   Json      @default("[]")
+  checklist_documentos_json   Json      @default("[]")
+  modelo_llm_utilizado        String?   @db.VarChar(100)
+  tokens_consumidos           Int?      @default(0)
+  created_at                  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime  @default(now()) @db.Timestamptz(6)
+  licitacao                   Licitacao @relation(fields: [licitacao_id], references: [id], onDelete: Cascade)
+
+  @@map("licitacao_analise_ia")
+}
+
 model Licitacao {
   id                      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   empresa_id              String              @db.Uuid
@@ -296,8 +347,12 @@ model Licitacao {
   updated_at              DateTime            @default(now()) @db.Timestamptz(6)
   deleted_at              DateTime?           @db.Timestamptz(6)
   empresa                 Empresa             @relation(fields: [empresa_id], references: [id], onDelete: Cascade)
+  orgao                   OrgaoPublico        @relation(fields: [orgao_id], references: [id], onDelete: Restrict)
+  fonte                   FonteCaptacao?      @relation(fields: [fonte_id], references: [id], onDelete: SetNull)
+  analise_ia              LicitacaoAnaliseIa?
   propostas               Proposta[]
 
+  @@unique([empresa_id, orgao_id, numero_edital])
   @@map("licitacoes")
 }
 

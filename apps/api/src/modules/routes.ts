@@ -2,6 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../config/database.js';
 import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
+import { executarCacadorPNCP } from '../agents/cacador.agent.js';
 
 export function registerRoutes(app: FastifyInstance) {
   // CONSULTA DE CNPJ NA RECEITA FEDERAL (BrasilAPI com fallback ReceitaWS)
@@ -364,68 +365,158 @@ export function registerRoutes(app: FastifyInstance) {
     }
   });
 
-  // 2. RADAR DE LICITAÇÕES (PNCP)
-  app.get('/api/licitacoes', async (request: FastifyRequest) => {
+  // 2. RADAR DE LICITAÇÕES (PNCP - POSTGRESQL REAL)
+  app.get('/api/licitacoes', async (request: FastifyRequest, reply: FastifyReply) => {
     const empresaId = (request as any).empresaId;
     try {
-      const licitacoes = await prisma.licitacao.findMany({
-        where: { empresa_id: empresaId, deleted_at: null },
-        include: { propostas: { where: { deleted_at: null } } },
-        orderBy: { data_abertura_propostas: 'asc' },
-      });
-      return { success: true, data: licitacoes };
-    } catch {
-      // Retorna amostra real de editais captados conforme padrão do Stitch
+      const [licitacoes, fontePncp] = await Promise.all([
+        prisma.licitacao.findMany({
+          where: {
+            empresa_id: empresaId,
+            deleted_at: null,
+            status_funil: { not: 'DESCARTADO' },
+          },
+          include: {
+            orgao: true,
+            analise_ia: true,
+            propostas: { where: { deleted_at: null } },
+          },
+          orderBy: [{ created_at: 'desc' }, { data_abertura_propostas: 'asc' }],
+        }),
+        prisma.fonteCaptacao.findFirst({
+          where: { nome: 'PNCP - Portal Nacional de Contratações Públicas' },
+          select: { ultima_execucao: true },
+        }),
+      ]);
+
       return {
         success: true,
-        data: [
-          {
-            id: 'lic-001',
-            empresa_id: empresaId,
-            numero_edital: 'PE 048/2026',
-            numero_processo: 'PROC-8812/2026',
-            orgao: 'Secretaria de Estado da Saúde — SES/SP',
-            objeto_resumo: 'Aquisição de suprimentos de tecnologia e infraestrutura para unidades de pronto atendimento.',
-            modalidade: 'PREGAO_ELETRONICO',
-            valor_estimado_total: 1840000.0,
-            status_funil: 'EM_PRECIFICACAO',
-            score_aderencia: 94,
-            data_abertura_propostas: '2026-12-05T10:00:00Z',
-            exclusivo_me_epp: false,
-            link_portal: 'https://pncp.gov.br',
-          },
-          {
-            id: 'lic-002',
-            empresa_id: empresaId,
-            numero_edital: 'PE 112/2026',
-            numero_processo: 'SECOM-4431/2026',
-            orgao: 'Tribunal Regional Federal da 3ª Região',
-            objeto_resumo: 'Contratação de serviços continuados de suporte técnico em nuvem e segurança da informação.',
-            modalidade: 'PREGAO_ELETRONICO',
-            valor_estimado_total: 2450000.0,
-            status_funil: 'VIABILIDADE_APROVADA',
-            score_aderencia: 89,
-            data_abertura_propostas: '2026-12-08T14:30:00Z',
-            exclusivo_me_epp: false,
-            link_portal: 'https://comprasnet.gov.br',
-          },
-          {
-            id: 'lic-003',
-            empresa_id: empresaId,
-            numero_edital: 'DE 019/2026',
-            numero_processo: 'DISP-1102/2026',
-            orgao: 'Prefeitura Municipal de Santos / SP',
-            objeto_resumo: 'Fornecimento emergencial de switches gerenciáveis e cabeamento estruturado Cat6.',
-            modalidade: 'DISPENSA_ELETRONICA',
-            valor_estimado_total: 78500.0,
-            status_funil: 'NOVO',
-            score_aderencia: 96,
-            data_abertura_propostas: '2026-12-02T09:00:00Z',
-            exclusivo_me_epp: true,
-            link_portal: 'https://pncp.gov.br',
-          },
-        ],
+        ultima_varredura: fontePncp?.ultima_execucao || null,
+        data: licitacoes,
       };
+    } catch (err: any) {
+      app.log.error(err, '[GET /api/licitacoes] Erro ao consultar licitações no PostgreSQL');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao buscar licitações no PostgreSQL: ${err.message || err}`,
+      });
+    }
+  });
+
+  // ATUALIZAR ETAPA DO FUNIL (KANBAN) DA LICITAÇÃO COM AUDITORIA
+  app.patch('/api/licitacoes/:id/status', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as { status_funil?: string; motivo_descarte?: string };
+
+    const statusPermitidos = [
+      'NOVO',
+      'EM_ANALISE_IA',
+      'VIABILIDADE_APROVADA',
+      'DESCARTADO',
+      'EM_PRECIFICACAO',
+      'AGUARDANDO_APROVACAO',
+      'ENVIADO',
+      'EM_DISPUTA',
+      'GANHO',
+      'PERDIDO',
+      'SUSPENSO_CANCELADO',
+    ];
+
+    if (!body.status_funil || !statusPermitidos.includes(body.status_funil)) {
+      return reply.status(400).send({
+        success: false,
+        error: 'Status do funil inválido.',
+      });
+    }
+
+    try {
+      const anterior = await prisma.licitacao.findFirst({
+        where: { id, empresa_id: empresaId, deleted_at: null },
+      });
+
+      if (!anterior) {
+        return reply.status(404).send({ success: false, error: 'Licitação não encontrada.' });
+      }
+
+      const atualizada = await prisma.licitacao.update({
+        where: { id },
+        data: {
+          status_funil: body.status_funil as any,
+          motivo_descarte: body.motivo_descarte || null,
+          updated_at: new Date(),
+        },
+        include: { orgao: true, analise_ia: true },
+      });
+
+      await registrarAuditLog({
+        empresaId,
+        tabelaAfetada: 'licitacoes',
+        registroId: id,
+        acao: 'MOVIMENTACAO_FUNIL',
+        dadosAnteriores: { status_funil: anterior.status_funil },
+        dadosNovos: { status_funil: atualizada.status_funil, motivo_descarte: body.motivo_descarte || null },
+      });
+
+      return { success: true, data: atualizada };
+    } catch (err: any) {
+      app.log.error(err, '[PATCH /api/licitacoes/:id/status] Erro ao atualizar status');
+      return reply.status(500).send({
+        success: false,
+        error: `Falha ao atualizar status da licitação: ${err.message || err}`,
+      });
+    }
+  });
+
+  // 2B. FILTROS DO RADAR (POSTGRESQL)
+  app.get('/api/filtros-radar', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    try {
+      const filtros = await prisma.filtroRadar.findMany({
+        where: { empresa_id: empresaId, deleted_at: null },
+        orderBy: { created_at: 'desc' },
+      });
+      return { success: true, data: filtros };
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/filtros-radar', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const body = (request.body || {}) as any;
+    try {
+      const filtro = await prisma.filtroRadar.create({
+        data: {
+          empresa_id: empresaId,
+          nome_regra: body.nome_regra || 'Regra Radar PNCP',
+          palavras_chave_inclusao: Array.isArray(body.palavras_chave_inclusao) ? body.palavras_chave_inclusao : [],
+          palavras_chave_exclusao: Array.isArray(body.palavras_chave_exclusao) ? body.palavras_chave_exclusao : [],
+          estados_uf: Array.isArray(body.estados_uf) ? body.estados_uf : [],
+          modalidades: Array.isArray(body.modalidades) ? body.modalidades : ['PREGAO_ELETRONICO'],
+          valor_minimo: body.valor_minimo ? Number(body.valor_minimo) : null,
+          valor_maximo: body.valor_maximo ? Number(body.valor_maximo) : null,
+          apenas_exclusivo_me_epp: Boolean(body.apenas_exclusivo_me_epp),
+          ativo: true,
+        },
+      });
+      return reply.status(201).send({ success: true, data: filtro });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  app.delete('/api/filtros-radar/:id', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    try {
+      await prisma.filtroRadar.updateMany({
+        where: { id, empresa_id: empresaId },
+        data: { deleted_at: new Date(), ativo: false },
+      });
+      return { success: true };
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
     }
   });
 
@@ -547,22 +638,39 @@ export function registerRoutes(app: FastifyInstance) {
     }
   });
 
-  // 6. PIPELINE E DISPARO MANUAL DO AGENTE CAÇADOR (PNCP)
-  app.post('/api/agentes/run-cacador', async (request: FastifyRequest) => {
+  // 6. PIPELINE E DISPARO REAL DO AGENTE CAÇADOR (API OFICIAL PNCP -> POSTGRESQL)
+  app.post('/api/agentes/run-cacador', async (request: FastifyRequest, reply: FastifyReply) => {
     const empresaId = (request as any).empresaId;
-    await registrarAuditLog({
-      empresaId,
-      agenteIaNome: 'Agente Caçador PNCP',
-      tabelaAfetada: 'licitacoes',
-      registroId: '00000000-0000-0000-0000-000000000000',
-      acao: 'EXECUCAO_VARREDURA_PNCP',
-      dadosNovos: { timestamp: new Date().toISOString(), disparadoPor: 'manual_ui' },
-    });
-
-    return {
-      success: true,
-      message: 'Varredura do Agente Caçador PNCP iniciada com sucesso na fila de execução assíncrona.',
-      jobId: `job-cacador-${Date.now()}`,
+    const body = (request.body || {}) as {
+      uf?: string;
+      codigoModalidade?: number;
+      palavraChave?: string;
+      tamanhoPagina?: number;
     };
+
+    try {
+      const resultado = await executarCacadorPNCP({
+        empresaId,
+        uf: body.uf,
+        codigoModalidade: body.codigoModalidade ? Number(body.codigoModalidade) : 6,
+        palavraChave: body.palavraChave,
+        tamanhoPagina: body.tamanhoPagina ? Number(body.tamanhoPagina) : 15,
+      });
+
+      return {
+        success: true,
+        message:
+          resultado.novosCapturados > 0
+            ? `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.novosCapturados} novo(s) edital(is) reais capturados e gravados no PostgreSQL!`
+            : `Varredura concluída no ${resultado.fonteUtilizada}: ${resultado.consultados} editais analisados (${resultado.jaExistentes} já estavam no seu radar).`,
+        ...resultado,
+      };
+    } catch (err: any) {
+      app.log.error(err, '[POST /api/agentes/run-cacador] Erro ao executar Agente Caçador PNCP');
+      return reply.status(502).send({
+        success: false,
+        error: `Falha ao consultar a API oficial do PNCP: ${err.message || err}`,
+      });
+    }
   });
 }

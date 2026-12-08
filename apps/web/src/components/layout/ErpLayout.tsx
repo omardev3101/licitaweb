@@ -24,8 +24,8 @@ interface NavItem {
   badgeColor?: string;
 }
 
-const navItems: NavItem[] = [
-  { id: 'radar', label: 'Radar & Pipeline PNCP', icon: Radar, badge: '28 novos', badgeColor: 'bg-blue-600' },
+const navItemsBase: NavItem[] = [
+  { id: 'radar', label: 'Radar & Pipeline PNCP', icon: Radar, badgeColor: 'bg-blue-600' },
   { id: 'precificacao', label: 'Revisão & Precificação', icon: FileSpreadsheet, badge: '4 pendentes', badgeColor: 'bg-amber-500' },
   { id: 'cofre', label: 'Cofre Documental & Atestados', icon: FileCheck2 },
   { id: 'catalogo', label: 'Catálogo de Produtos & Custos', icon: Package },
@@ -66,6 +66,24 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
   });
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [novosEditaisCount, setNovosEditaisCount] = useState<number>(0);
+
+  useEffect(() => {
+    const onLicitacoesUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail && typeof detail.novos === 'number') {
+        setNovosEditaisCount(detail.novos);
+      }
+    };
+    window.addEventListener('licitaweb:licitacoes_updated', onLicitacoesUpdated);
+    return () => window.removeEventListener('licitaweb:licitacoes_updated', onLicitacoesUpdated);
+  }, []);
+
+  const navItems = navItemsBase.map((item) =>
+    item.id === 'radar' && novosEditaisCount > 0
+      ? { ...item, badge: `${novosEditaisCount} novos` }
+      : item
+  );
 
   // Carrega empresas do PostgreSQL ao iniciar o ERP
   useEffect(() => {
@@ -124,6 +142,7 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
     setAtivaId(id);
     localStorage.setItem(ATIVA_KEY, id);
     setIsDropdownOpen(false);
+    window.dispatchEvent(new Event('licitaweb:empresa_ativa_changed'));
   };
 
   return (

@@ -1,0 +1,448 @@
+import { prisma } from '../config/database.js';
+import { registrarAuditLog } from '../modules/audit-log.service.js';
+
+export interface CacadorParams {
+  empresaId: string;
+  uf?: string;
+  codigoModalidade?: number; // 6 = Pregão Eletrônico, 8 = Dispensa, 4 = Concorrência
+  palavraChave?: string;
+  tamanhoPagina?: number;
+}
+
+interface PncpContratacao {
+  numeroControlePNCP?: string;
+  numeroCompra?: string;
+  anoCompra?: number;
+  sequencialCompra?: number;
+  processo?: string;
+  objetoCompra?: string;
+  informacaoComplementar?: string | null;
+  valorTotalEstimado?: number | null;
+  modalidadeId?: number;
+  modalidadeNome?: string;
+  modoDisputaNome?: string;
+  srp?: boolean;
+  dataPublicacaoPncp?: string | null;
+  dataAberturaProposta?: string | null;
+  dataEncerramentoProposta?: string | null;
+  linkSistemaOrigem?: string | null;
+  amparoLegal?: { nome?: string; descricao?: string } | null;
+  orgaoEntidade?: {
+    cnpj?: string;
+    razaoSocial?: string;
+    esferaId?: string;
+    poderId?: string;
+  } | null;
+  unidadeOrgao?: {
+    codigoUnidade?: string;
+    nomeUnidade?: string;
+    municipioNome?: string;
+    ufSigla?: string;
+  } | null;
+}
+
+function normalizarTexto(txt: string): string {
+  return (txt || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function formatarCnpj(cnpjRaw: string): string {
+  const digits = (cnpjRaw || '').replace(/\D/g, '').padStart(14, '0').slice(0, 14);
+  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+}
+
+function formatarDataYYYYMMDD(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
+function formatarDataBR(date: Date | null): string {
+  if (!date || Number.isNaN(date.getTime())) return 'A definir';
+  return date.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  });
+}
+
+function mapearModalidade(modalidadeId?: number): {
+  enumVal: 'PREGAO_ELETRONICO' | 'DISPENSA_ELETRONICA' | 'CONCORRENCIA' | 'CREDENCIAMENTO' | 'OUTRA';
+  prefixo: string;
+} {
+  switch (modalidadeId) {
+    case 6:
+    case 7:
+      return { enumVal: 'PREGAO_ELETRONICO', prefixo: 'PE' };
+    case 8:
+      return { enumVal: 'DISPENSA_ELETRONICA', prefixo: 'DE' };
+    case 4:
+    case 5:
+      return { enumVal: 'CONCORRENCIA', prefixo: 'CC' };
+    case 12:
+      return { enumVal: 'CREDENCIAMENTO', prefixo: 'CR' };
+    default:
+      return { enumVal: 'OUTRA', prefixo: 'ED' };
+  }
+}
+
+function mapearEsfera(esferaId?: string): 'FEDERAL' | 'ESTADUAL' | 'MUNICIPAL' | 'OUTRO' {
+  switch ((esferaId || '').toUpperCase()) {
+    case 'F':
+      return 'FEDERAL';
+    case 'E':
+      return 'ESTADUAL';
+    case 'M':
+      return 'MUNICIPAL';
+    default:
+      return 'OUTRO';
+  }
+}
+
+async function fetchJsonComTimeout(url: string, timeoutMs = 22000): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'LicitaWeb-ERP/1.0 (+https://pessistemas.vps-kinghost.net/licitaweb/)',
+      },
+    });
+    if (!res.ok) {
+      throw new Error(`PNCP HTTP ${res.status} ${res.statusText}`);
+    }
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function executarCacadorPNCP(params: CacadorParams) {
+  const { empresaId } = params;
+  const ufLimpa = params.uf ? params.uf.trim().toUpperCase().slice(0, 2) : '';
+  const codigoModalidade = params.codigoModalidade || 6; // 6 = Pregão Eletrônico
+  const palavraChave = (params.palavraChave || '').trim();
+  const tamanhoPagina = Math.max(10, Math.min(params.tamanhoPagina || 20, 50));
+
+  // 1. Garante que a empresa existe no PostgreSQL
+  const empresa = await prisma.empresa.findFirst({
+    where: { id: empresaId, deleted_at: null },
+  });
+  if (!empresa) {
+    throw new Error(`Empresa ativa (${empresaId}) não encontrada no banco de dados.`);
+  }
+
+  // 2. Garante o registro oficial da Fonte de Captação PNCP
+  let fonte = await prisma.fonteCaptacao.findFirst({
+    where: { nome: 'PNCP - Portal Nacional de Contratações Públicas' },
+  });
+  if (!fonte) {
+    fonte = await prisma.fonteCaptacao.create({
+      data: {
+        nome: 'PNCP - Portal Nacional de Contratações Públicas',
+        tipo_integracao: 'API',
+        url_base: 'https://pncp.gov.br/api/consulta/v1',
+        ativo: true,
+        ultima_execucao: new Date(),
+      },
+    });
+  } else {
+    fonte = await prisma.fonteCaptacao.update({
+      where: { id: fonte.id },
+      data: { ultima_execucao: new Date() },
+    });
+  }
+
+  // Carrega filtros salvos e itens do catálogo da empresa para enriquecer o score IA
+  const [filtrosEmpresa, catalogoItens] = await Promise.all([
+    prisma.filtroRadar.findMany({ where: { empresa_id: empresaId, ativo: true, deleted_at: null } }),
+    prisma.catalogoItem.findMany({
+      where: { empresa_id: empresaId, ativo: true, deleted_at: null },
+      select: { nome: true, descricao_tecnica_detalhada: true },
+      take: 50,
+    }),
+  ]);
+
+  // 3. Consulta à API oficial do PNCP
+  const hoje = new Date();
+  const dataFinalProposta = new Date(hoje.getTime() + 45 * 24 * 60 * 60 * 1000);
+  const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+  const ufQuery = ufLimpa ? `&uf=${encodeURIComponent(ufLimpa)}` : '';
+  const maxPaginas = palavraChave ? 3 : 1;
+  const pageSize = palavraChave ? 50 : tamanhoPagina;
+
+  let brutos: PncpContratacao[] = [];
+  let fonteUtilizada = 'PNCP (Propostas Abertas)';
+  let totalNoPncp = 0;
+
+  try {
+    for (let pagina = 1; pagina <= maxPaginas; pagina++) {
+      const urlProposta = `https://pncp.gov.br/api/consulta/v1/contratacoes/proposta?dataFinal=${formatarDataYYYYMMDD(dataFinalProposta)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`;
+      const json = await fetchJsonComTimeout(urlProposta, 22000);
+      totalNoPncp = Number(json?.totalRegistros || 0);
+      const lista = Array.isArray(json?.data) ? json.data : [];
+      brutos.push(...lista);
+      if (lista.length < pageSize) break;
+    }
+  } catch {
+    // Fallback para endpoint de publicações recentes (últimos 7 dias)
+    fonteUtilizada = 'PNCP (Publicações Recentes - 7 dias)';
+    for (let pagina = 1; pagina <= maxPaginas; pagina++) {
+      const urlPub = `https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao?dataInicial=${formatarDataYYYYMMDD(seteDiasAtras)}&dataFinal=${formatarDataYYYYMMDD(hoje)}&codigoModalidadeContratacao=${codigoModalidade}${ufQuery}&pagina=${pagina}&tamanhoPagina=${pageSize}`;
+      const json = await fetchJsonComTimeout(urlPub, 22000);
+      totalNoPncp = Number(json?.totalRegistros || 0);
+      const lista = Array.isArray(json?.data) ? json.data : [];
+      brutos.push(...lista);
+      if (lista.length < pageSize) break;
+    }
+  }
+
+  // 4. Filtragem por palavra-chave (se fornecida)
+  const termosBusca = palavraChave
+    ? palavraChave
+        .split(/[,;]+/)
+        .map((t) => normalizarTexto(t.trim()))
+        .filter(Boolean)
+    : [];
+
+  let filtrados = brutos;
+  if (termosBusca.length > 0) {
+    filtrados = brutos.filter((item) => {
+      const textoCompleto = normalizarTexto(
+        `${item.objetoCompra || ''} ${item.informacaoComplementar || ''} ${item.orgaoEntidade?.razaoSocial || ''} ${item.unidadeOrgao?.municipioNome || ''}`
+      );
+      return termosBusca.some((termo) => textoCompleto.includes(termo));
+    });
+  }
+
+  // Limita a gravação por execução para manter o radar responsivo e limpo
+  const selecionados = filtrados.slice(0, tamanhoPagina);
+
+  // Palavras de afinidade da empresa (filtros + catálogo)
+  const palavrasAfinidade = new Set<string>();
+  for (const f of filtrosEmpresa) {
+    for (const kw of f.palavras_chave_inclusao) {
+      if (kw.trim().length >= 3) palavrasAfinidade.add(normalizarTexto(kw.trim()));
+    }
+  }
+  for (const c of catalogoItens) {
+    for (const token of normalizarTexto(c.nome).split(/\s+/)) {
+      if (token.length >= 4) palavrasAfinidade.add(token);
+    }
+  }
+  for (const t of termosBusca) {
+    if (t.length >= 3) palavrasAfinidade.add(t);
+  }
+
+  let novosCapturados = 0;
+  let jaExistentes = 0;
+  const licitacoesNovas: any[] = [];
+
+  // 5. Persistência real no PostgreSQL (orgaos_publicos + licitacoes + licitacao_analise_ia)
+  for (const item of selecionados) {
+    const cnpjRaw = (item.orgaoEntidade?.cnpj || '').replace(/\D/g, '');
+    if (!cnpjRaw) continue;
+
+    const cnpjFormatado = formatarCnpj(cnpjRaw);
+    const nomeOrgao = (
+      item.orgaoEntidade?.razaoSocial ||
+      item.unidadeOrgao?.nomeUnidade ||
+      'Órgão Público PNCP'
+    ).slice(0, 255);
+    const ufSigla = (item.unidadeOrgao?.ufSigla || ufLimpa || 'BR').toUpperCase().slice(0, 2);
+    const municipio = item.unidadeOrgao?.municipioNome?.slice(0, 150) || null;
+    const codigoUasg = item.unidadeOrgao?.codigoUnidade?.slice(0, 50) || null;
+    const esfera = mapearEsfera(item.orgaoEntidade?.esferaId);
+
+    // Upsert Órgão Público
+    const orgao = await prisma.orgaoPublico.upsert({
+      where: { cnpj: cnpjFormatado },
+      update: {
+        nome_orgao: nomeOrgao,
+        uf: ufSigla,
+        municipio: municipio || undefined,
+      },
+      create: {
+        cnpj: cnpjFormatado,
+        nome_orgao: nomeOrgao,
+        esfera,
+        uf: ufSigla,
+        municipio,
+        codigo_uasg: codigoUasg,
+      },
+    });
+
+    const { enumVal: modalidadeEnum, prefixo } = mapearModalidade(item.modalidadeId || codigoModalidade);
+    const ano = item.anoCompra || hoje.getFullYear();
+    const numCompra = item.numeroCompra || String(item.sequencialCompra || 'S/N');
+    const numeroEdital = `${prefixo} ${numCompra}/${ano}`.slice(0, 100);
+
+    // Deduplicação por chave única (empresa_id, orgao_id, numero_edital)
+    const existente = await prisma.licitacao.findFirst({
+      where: {
+        empresa_id: empresaId,
+        orgao_id: orgao.id,
+        numero_edital: numeroEdital,
+        deleted_at: null,
+      },
+    });
+
+    if (existente) {
+      jaExistentes++;
+      continue;
+    }
+
+    const dataPublicacao = item.dataPublicacaoPncp ? new Date(item.dataPublicacaoPncp) : null;
+    const dataAbertura = item.dataAberturaProposta
+      ? new Date(item.dataAberturaProposta)
+      : item.dataEncerramentoProposta
+        ? new Date(item.dataEncerramentoProposta)
+        : null;
+    const dataEncerramento = item.dataEncerramentoProposta ? new Date(item.dataEncerramentoProposta) : null;
+
+    // Prazo legal de impugnação: 3 dias úteis antes da abertura (Art. 164 Lei 14.133/2021)
+    const dataLimiteImpugnacao =
+      dataAbertura && !Number.isNaN(dataAbertura.getTime())
+        ? new Date(dataAbertura.getTime() - 3 * 24 * 60 * 60 * 1000)
+        : null;
+
+    const linkPncpOficial =
+      item.anoCompra && item.sequencialCompra
+        ? `https://pncp.gov.br/app/editais/${cnpjRaw}/${item.anoCompra}/${item.sequencialCompra}`
+        : item.linkSistemaOrigem || 'https://pncp.gov.br/app/editais';
+
+    const objetoTexto = (item.objetoCompra || 'Objeto não informado no PNCP').trim();
+    const valorEstimado =
+      typeof item.valorTotalEstimado === 'number' && !Number.isNaN(item.valorTotalEstimado)
+        ? item.valorTotalEstimado
+        : null;
+
+    const objetoNorm = normalizarTexto(objetoTexto);
+    const exclusivoMeEpp =
+      objetoNorm.includes('exclusiv') && (objetoNorm.includes('me/epp') || objetoNorm.includes('microempresa'));
+
+    const novaLicitacao = await prisma.licitacao.create({
+      data: {
+        empresa_id: empresaId,
+        orgao_id: orgao.id,
+        fonte_id: fonte.id,
+        id_externo_portal: item.numeroControlePNCP?.slice(0, 150) || null,
+        numero_processo: item.processo?.slice(0, 100) || null,
+        numero_edital: numeroEdital,
+        modalidade: modalidadeEnum,
+        objeto_resumo: objetoTexto,
+        valor_estimado_total: valorEstimado !== null ? valorEstimado : undefined,
+        exclusivo_me_epp: exclusivoMeEpp,
+        data_publicacao: dataPublicacao && !Number.isNaN(dataPublicacao.getTime()) ? dataPublicacao : null,
+        data_limite_impugnacao: dataLimiteImpugnacao,
+        data_abertura_propostas: dataAbertura && !Number.isNaN(dataAbertura.getTime()) ? dataAbertura : null,
+        data_inicio_disputa: dataEncerramento && !Number.isNaN(dataEncerramento.getTime()) ? dataEncerramento : null,
+        link_portal: linkPncpOficial,
+        status_funil: 'NOVO',
+      },
+      include: { orgao: true },
+    });
+
+    // Calcula triagem inicial automatizada (licitacao_analise_ia)
+    let score = 74;
+    let matchesAfinidade = 0;
+    for (const kw of palavrasAfinidade) {
+      if (objetoNorm.includes(kw)) matchesAfinidade++;
+    }
+    if (matchesAfinidade > 0) score = Math.min(97, score + matchesAfinidade * 7);
+    if (valorEstimado && valorEstimado > 0) score = Math.min(98, score + 4);
+    if (item.srp) score = Math.min(98, score + 2);
+
+    const prazosCriticos: string[] = [];
+    if (dataLimiteImpugnacao) {
+      prazosCriticos.push(`Impugnação / Esclarecimento (Art. 164 Lei 14.133): até ${formatarDataBR(dataLimiteImpugnacao)}`);
+    }
+    if (dataAbertura) {
+      prazosCriticos.push(`Abertura de Propostas: ${formatarDataBR(dataAbertura)}`);
+    }
+    if (dataEncerramento && (!dataAbertura || dataEncerramento.getTime() !== dataAbertura.getTime())) {
+      prazosCriticos.push(`Encerramento de Recebimento de Propostas: ${formatarDataBR(dataEncerramento)}`);
+    }
+    if (prazosCriticos.length === 0) {
+      prazosCriticos.push('Consultar cronograma detalhado no edital completo no PNCP.');
+    }
+
+    const riscos: string[] = [];
+    if (!valorEstimado || valorEstimado <= 0) {
+      riscos.push('Orçamento sigiloso ou valor estimado não divulgado na capa do PNCP.');
+    }
+    if (item.srp) {
+      riscos.push('Sistema de Registro de Preços (SRP) — fornecimento sob demanda, sem obrigação de compra integral.');
+    }
+    if (dataAbertura) {
+      const diasRestantes = Math.ceil((dataAbertura.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+      if (diasRestantes >= 0 && diasRestantes <= 5) {
+        riscos.push(`Prazo curto para preparação: apenas ${diasRestantes} dia(s) até a abertura.`);
+      }
+    }
+    if (item.modoDisputaNome) {
+      riscos.push(`Modo de disputa definido no portal: ${item.modoDisputaNome}.`);
+    }
+    if (item.amparoLegal?.nome) {
+      riscos.push(`Amparo legal: ${item.amparoLegal.nome}.`);
+    }
+
+    const analise = await prisma.licitacaoAnaliseIa.create({
+      data: {
+        licitacao_id: novaLicitacao.id,
+        score_aderencia: score,
+        parecer_viabilidade: score >= 85 ? 'ALTA_ADERENCIA' : 'ANALISE_RECOMENDADA',
+        resumo_executivo: `Edital capturado automaticamente via API oficial do PNCP (${item.modalidadeNome || modalidadeEnum}) — ${nomeOrgao} (${municipio ? `${municipio}/` : ''}${ufSigla}).`,
+        prazos_criticos_json: prazosCriticos,
+        riscos_identificados_json: riscos,
+        modelo_llm_utilizado: 'cacador-pncp-v1',
+      },
+    });
+
+    novosCapturados++;
+    licitacoesNovas.push({
+      ...novaLicitacao,
+      analise_ia: analise,
+    });
+  }
+
+  // 6. Auditoria imutável da varredura
+  await registrarAuditLog({
+    empresaId,
+    agenteIaNome: 'Agente Caçador PNCP',
+    tabelaAfetada: 'licitacoes',
+    registroId: fonte.id,
+    acao: 'EXECUCAO_VARREDURA_PNCP',
+    dadosNovos: {
+      timestamp: new Date().toISOString(),
+      fonteUtilizada,
+      uf: ufLimpa || 'TODOS',
+      codigoModalidade,
+      palavraChave: palavraChave || null,
+      totalNoPncp,
+      consultadosPagina: brutos.length,
+      filtrados: filtrados.length,
+      novosCapturados,
+      jaExistentes,
+    },
+  });
+
+  return {
+    fonteUtilizada,
+    totalNoPncp,
+    consultados: brutos.length,
+    novosCapturados,
+    jaExistentes,
+    executadoEm: new Date().toISOString(),
+    licitacoesNovas,
+  };
+}
