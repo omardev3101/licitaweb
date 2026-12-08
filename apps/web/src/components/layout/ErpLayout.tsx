@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { api } from '../../lib/api';
 import {
   Radar,
   FileCheck2,
@@ -65,6 +66,27 @@ export const ErpLayout: React.FC<ErpLayoutProps> = ({ activeTab, onTabChange, ch
   });
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  // Carrega empresas do PostgreSQL ao iniciar o ERP
+  useEffect(() => {
+    api
+      .get('/empresas')
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+          setEmpresas(res.data.data);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data.data));
+          } catch {}
+          setAtivaId((curr) => {
+            const exists = res.data.data.some((e: any) => e.id === curr);
+            const nextId = exists ? curr : res.data.data[0].id;
+            localStorage.setItem(ATIVA_KEY, nextId);
+            return nextId;
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Escuta atualizações de empresas em outras páginas
   useEffect(() => {

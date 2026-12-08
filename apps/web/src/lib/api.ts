@@ -1,7 +1,12 @@
 import axios from 'axios';
 
+const defaultBaseURL =
+  typeof window !== 'undefined' && window.location.pathname.startsWith('/licitaweb')
+    ? '/licitaweb/api'
+    : '/api';
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL || defaultBaseURL,
 });
 
 // Interceptor para injetar token JWT e x-empresa-id
