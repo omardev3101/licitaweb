@@ -11,6 +11,9 @@ import {
   CheckCircle,
   X,
   Building2,
+  Copy,
+  Check,
+  Search,
 } from 'lucide-react';
 import { calcularPrecoVendaPublica, formatarBRL } from '@licitaweb/shared';
 import { api } from '../lib/api';
@@ -85,6 +88,37 @@ export const PrecificacaoPage = () => {
   const [loadingProposta, setLoadingProposta] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedDesc, setExpandedDesc] = useState<Record<string, boolean>>({});
+
+  const copiarTexto = async (chave: string, texto: string) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(texto);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = texto;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedId(chave);
+      setTimeout(() => {
+        setCopiedId((curr) => (curr === chave ? null : curr));
+      }, 2000);
+    } catch {
+      setFeedback({ tipo: 'error', texto: 'Não foi possível copiar automaticamente para a área de transferência.' });
+    }
+  };
+
+  const gerarUrlBuscaWeb = (descricao: string) => {
+    // Usa os primeiros 140 caracteres (nome/especificação principal) para resultados precisos no Google
+    const limpo = (descricao || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    return `https://www.google.com/search?q=${encodeURIComponent(limpo)}`;
+  };
 
   const garantirEmpresaAtiva = useCallback(async (): Promise<string | null> => {
     const existing = localStorage.getItem('@licitaweb:empresa_ativa_id');
@@ -449,7 +483,24 @@ export const PrecificacaoPage = () => {
                     {licitacaoAtiva.orgao?.uf ? `(${licitacaoAtiva.orgao.municipio ? `${licitacaoAtiva.orgao.municipio}/` : ''}${licitacaoAtiva.orgao.uf})` : ''}{' '}
                     &bull; Referência: <strong>{formatarBRL(totalReferenciaEdital)}</strong>
                   </p>
-                  <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{licitacaoAtiva.objeto_resumo}</p>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <p className="text-[11px] text-slate-400 line-clamp-1">{licitacaoAtiva.objeto_resumo}</p>
+                    <button
+                      type="button"
+                      onClick={() => copiarTexto('objeto-edital', licitacaoAtiva.objeto_resumo)}
+                      title="Copiar objeto completo do edital"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold text-slate-500 hover:text-blue-700 hover:bg-blue-50 transition flex-shrink-0"
+                    >
+                      {copiedId === 'objeto-edital' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span className="text-emerald-600">Copiado</span>
+                        </>
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -610,9 +661,56 @@ export const PrecificacaoPage = () => {
                             <span className="block text-[10px] text-slate-400 font-normal">{item.unidade}</span>
                           </td>
                           <td className="py-3 px-3 max-w-sm">
-                            <p className="text-[11px] text-slate-800 line-clamp-2 leading-snug" title={item.descricao_edital}>
-                              {item.descricao_edital}
-                            </p>
+                            <div className="flex items-start gap-2">
+                              <div className="flex-1 min-w-0">
+                                <p
+                                  className={`text-[11px] text-slate-800 leading-snug ${
+                                    expandedDesc[item.id] ? 'whitespace-pre-wrap' : 'line-clamp-2'
+                                  }`}
+                                  title={item.descricao_edital}
+                                >
+                                  {item.descricao_edital}
+                                </p>
+                                {item.descricao_edital.length > 110 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedDesc((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                                    }
+                                    className="text-[10px] text-blue-600 hover:underline font-semibold mt-0.5"
+                                  >
+                                    {expandedDesc[item.id] ? 'Recolher descrição' : 'Ver descrição completa'}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => copiarTexto(item.id, item.descricao_edital)}
+                                  title="Copiar descrição completa para buscar na web"
+                                  className={`p-1.5 rounded-lg border transition ${
+                                    copiedId === item.id
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                      : 'bg-white border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50'
+                                  }`}
+                                >
+                                  {copiedId === item.id ? (
+                                    <Check className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                <a
+                                  href={gerarUrlBuscaWeb(item.descricao_edital)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Buscar item diretamente no Google"
+                                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition"
+                                >
+                                  <Search className="w-3.5 h-3.5" />
+                                </a>
+                              </div>
+                            </div>
                             {editavel ? (
                               <input
                                 type="text"
