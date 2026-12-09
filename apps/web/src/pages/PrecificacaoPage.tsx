@@ -14,9 +14,52 @@ import {
   Copy,
   Check,
   Search,
+  Sparkles,
+  FileDown,
+  ShieldCheck,
+  AlertTriangle,
+  XCircle,
+  Loader2,
 } from 'lucide-react';
 import { calcularPrecoVendaPublica, formatarBRL } from '@licitaweb/shared';
 import { api } from '../lib/api';
+
+interface RequisitosExtraidosDTO {
+  produtoResumo: string;
+  termosBusca: string;
+  medidas: string[];
+  pesos: string[];
+  densidades: string[];
+  materiais: string[];
+  qtdEmbalagem: number | null;
+  unidade: string;
+}
+
+interface CotacaoItemDTO {
+  id: string;
+  fonte: 'CATALOGO_INTERNO' | 'PNCP_HOMOLOGADO' | 'PNCP_ESTIMADO';
+  fonteLabel: string;
+  titulo: string;
+  fornecedor: string;
+  marcaSugerida: string | null;
+  unidade: string;
+  quantidadeRef: number;
+  precoUnitario: number;
+  dataReferencia: string | null;
+  link: string | null;
+  scoreConformidade: number;
+  semaforo: 'CONFORME' | 'REVISAR' | 'DIVERGENTE';
+  requisitosAtendidos: string[];
+  alertasPendencias: string[];
+}
+
+interface ResultadoCotacaoDTO {
+  itemId: string;
+  numeroItem: number;
+  requisitosEdital: RequisitosExtraidosDTO;
+  totalCandidatosAnalisados: number;
+  top3: CotacaoItemDTO[];
+}
 
 interface LicitacaoResumoDTO {
   id: string;
@@ -90,6 +133,143 @@ export const PrecificacaoPage = () => {
   const [feedback, setFeedback] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedDesc, setExpandedDesc] = useState<Record<string, boolean>>({});
+
+  // Agente Orçamentista (Top 3 Cotações por Item + PDF)
+  const [cotacoesPorItem, setCotacoesPorItem] = useState<Record<string, ResultadoCotacaoDTO>>({});
+  const [cotandoItemId, setCotandoItemId] = useState<string | null>(null);
+  const [cotandoLote, setCotandoLote] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [painelCotacaoAberto, setPainelCotacaoAberto] = useState<Record<string, boolean>>({});
+
+  const handleCotarItem = async (itemId: string) => {
+    setCotandoItemId(itemId);
+    setFeedback(null);
+    try {
+      const empresaId = await garantirEmpresaAtiva();
+      const res = await api.post(
+        `/precificacao/itens/${itemId}/cotar`,
+        {},
+        {
+          headers: empresaId ? { 'x-empresa-id': empresaId } : undefined,
+          timeout: 45000,
+        }
+      );
+      if (res.data?.success && res.data.data) {
+        const resultado: ResultadoCotacaoDTO = res.data.data;
+        setCotacoesPorItem((prev) => ({ ...prev, [itemId]: resultado }));
+        setPainelCotacaoAberto((prev) => ({ ...prev, [itemId]: true }));
+      }
+    } catch (err: any) {
+      setFeedback({
+        tipo: 'error',
+        texto: err?.response?.data?.error || 'Falha ao executar o Agente Orçamentista para este item.',
+      });
+    } finally {
+      setCotandoItemId(null);
+    }
+  };
+
+  const handleCotarLote = async () => {
+    if (!propostaId || itens.length === 0) return;
+    setCotandoLote(true);
+    setFeedback(null);
+    try {
+      const empresaId = await garantirEmpresaAtiva();
+      // Cota os próximos 5 itens que ainda não possuem cotação carregada
+      const pendentes = itens.filter((i) => !cotacoesPorItem[i.id]).slice(0, 5);
+      const alvos = pendentes.length > 0 ? pendentes : itens.slice(0, 5);
+      const res = await api.post(
+        `/precificacao/propostas/${propostaId}/cotar-lote`,
+        { itemIds: alvos.map((a) => a.id), limite: 5 },
+        {
+          headers: empresaId ? { 'x-empresa-id': empresaId } : undefined,
+          timeout: 90000,
+        }
+      );
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const novosMap: Record<string, ResultadoCotacaoDTO> = {};
+        const abertos: Record<string, boolean> = {};
+        for (const r of res.data.data as ResultadoCotacaoDTO[]) {
+          novosMap[r.itemId] = r;
+          abertos[r.itemId] = true;
+        }
+        setCotacoesPorItem((prev) => ({ ...prev, ...novosMap }));
+        setPainelCotacaoAberto((prev) => ({ ...prev, ...abertos }));
+        setFeedback({
+          tipo: 'success',
+          texto: `Agente Orçamentista concluiu a auditoria de ${res.data.totalCotados} item(ns)! Revise o semáforo técnico e clique em "Aplicar Custo" nas ofertas desejadas.`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        tipo: 'error',
+        texto: err?.response?.data?.error || 'Erro ao executar cotação em lote.',
+      });
+    } finally {
+      setCotandoLote(false);
+    }
+  };
+
+  const handleAplicarCotacao = (itemId: string, cot: CotacaoItemDTO) => {
+    if (!editavel) {
+      setFeedback({
+        tipo: 'error',
+        texto: 'A proposta está trancada. Clique em "Reabrir Edição" para alterar custos.',
+      });
+      return;
+    }
+    setItens((prev) =>
+      prev.map((it) =>
+        it.id === itemId
+          ? {
+              ...it,
+              custo_unitario: cot.precoUnitario,
+              marca_ofertada: cot.marcaSugerida || it.marca_ofertada,
+            }
+          : it
+      )
+    );
+    setFeedback({
+      tipo: 'success',
+      texto: `Custo de ${formatarBRL(cot.precoUnitario)} aplicado ao item! Lembre-se de clicar em "Salvar Planilha" para gravar no PostgreSQL.`,
+    });
+  };
+
+  const handleBaixarPropostaPdf = async () => {
+    if (!propostaId) return;
+    if (editavel) {
+      await handleSalvarPlanilha(true);
+    }
+    setGerandoPdf(true);
+    try {
+      const empresaId = await garantirEmpresaAtiva();
+      const res = await api.get(`/precificacao/propostas/${propostaId}/pdf`, {
+        headers: empresaId ? { 'x-empresa-id': empresaId } : undefined,
+        responseType: 'blob',
+      });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeNum = (licitacaoAtiva?.numero_edital || 'Proposta').replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.download = `Proposta_${safeNum}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setFeedback({
+        tipo: 'success',
+        texto: 'Proposta Comercial em PDF gerada e baixada com sucesso (pronta para assinatura A1)!',
+      });
+    } catch (err: any) {
+      setFeedback({
+        tipo: 'error',
+        texto: err?.response?.data?.error || 'Erro ao gerar o PDF da proposta comercial.',
+      });
+    } finally {
+      setGerandoPdf(false);
+    }
+  };
 
   const copiarTexto = async (chave: string, texto: string) => {
     try {
@@ -518,6 +698,18 @@ export const PrecificacaoPage = () => {
                   </a>
                 )}
 
+                {propostaId && (
+                  <button
+                    type="button"
+                    onClick={handleBaixarPropostaPdf}
+                    disabled={gerandoPdf}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    {gerandoPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />}
+                    {gerandoPdf ? 'Gerando PDF...' : 'Baixar Proposta PDF'}
+                  </button>
+                )}
+
                 {editavel && (
                   <>
                     <button
@@ -617,14 +809,25 @@ export const PrecificacaoPage = () => {
                   Fórmula por dentro: <code>PV = (Custo + Frete) / (1 - (Impostos + Margem))</code>. Ajuste custo, frete, impostos e margem e clique em Salvar.
                 </p>
               </div>
-              <button
-                onClick={() => selectedLicitacaoId && carregarPropostaDaLicitacao(selectedLicitacaoId, true)}
-                disabled={loadingProposta}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold transition disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingProposta ? 'animate-spin' : ''}`} />
-                Sincronizar Itens do PNCP
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCotarLote}
+                  disabled={cotandoLote || loadingProposta || itens.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition disabled:opacity-50"
+                >
+                  {cotandoLote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  {cotandoLote ? 'Orçamentista buscando Top 3...' : 'Cotar Próximos 5 Itens (Agente IA)'}
+                </button>
+                <button
+                  onClick={() => selectedLicitacaoId && carregarPropostaDaLicitacao(selectedLicitacaoId, true)}
+                  disabled={loadingProposta}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingProposta ? 'animate-spin' : ''}`} />
+                  Sincronizar Itens do PNCP
+                </button>
+              </div>
             </div>
 
             {loadingProposta ? (
@@ -654,160 +857,395 @@ export const PrecificacaoPage = () => {
                       const calc = calcularLinha(item);
                       const acimaRef =
                         item.valor_referencia_unitario > 0 && calc.valorUnitarioFinal > item.valor_referencia_unitario;
+                      const cotacaoItem = cotacoesPorItem[item.id];
+                      const isCotando = cotandoItemId === item.id;
+                      const painelAberto = Boolean(painelCotacaoAberto[item.id]);
+
                       return (
-                        <tr key={item.id} className="hover:bg-slate-50/80 transition">
-                          <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            #{item.numero_item}
-                            <span className="block text-[10px] text-slate-400 font-normal">{item.unidade}</span>
-                          </td>
-                          <td className="py-3 px-3 max-w-sm">
-                            <div className="flex items-start gap-2">
-                              <div className="flex-1 min-w-0">
-                                <p
-                                  className={`text-[11px] text-slate-800 leading-snug ${
-                                    expandedDesc[item.id] ? 'whitespace-pre-wrap' : 'line-clamp-2'
-                                  }`}
-                                  title={item.descricao_edital}
-                                >
-                                  {item.descricao_edital}
-                                </p>
-                                {item.descricao_edital.length > 110 && (
+                        <>
+                          <tr key={item.id} className="hover:bg-slate-50/80 transition">
+                            <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                              #{item.numero_item}
+                              <span className="block text-[10px] text-slate-400 font-normal">{item.unidade}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  cotacaoItem
+                                    ? setPainelCotacaoAberto((prev) => ({ ...prev, [item.id]: !painelAberto }))
+                                    : handleCotarItem(item.id)
+                                }
+                                disabled={isCotando}
+                                title="Buscar Top 3 cotações com auditor de especificação"
+                                className={`mt-1.5 inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold border transition ${
+                                  cotacaoItem
+                                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700 hover:bg-indigo-100'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:border-indigo-400 hover:text-indigo-700 hover:bg-indigo-50'
+                                } disabled:opacity-50`}
+                              >
+                                {isCotando ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3 h-3" />
+                                )}
+                                {isCotando ? 'Cotando...' : cotacaoItem ? `Top ${cotacaoItem.top3.length}` : 'Cotar IA'}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 max-w-sm">
+                              <div className="flex items-start gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <p
+                                    className={`text-[11px] text-slate-800 leading-snug ${
+                                      expandedDesc[item.id] ? 'whitespace-pre-wrap' : 'line-clamp-2'
+                                    }`}
+                                    title={item.descricao_edital}
+                                  >
+                                    {item.descricao_edital}
+                                  </p>
+                                  {item.descricao_edital.length > 110 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedDesc((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                                      }
+                                      className="text-[10px] text-blue-600 hover:underline font-semibold mt-0.5"
+                                    >
+                                      {expandedDesc[item.id] ? 'Recolher descrição' : 'Ver descrição completa'}
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 flex-shrink-0">
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setExpandedDesc((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                                    }
-                                    className="text-[10px] text-blue-600 hover:underline font-semibold mt-0.5"
+                                    onClick={() => copiarTexto(item.id, item.descricao_edital)}
+                                    title="Copiar descrição completa para buscar na web"
+                                    className={`p-1.5 rounded-lg border transition ${
+                                      copiedId === item.id
+                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                                        : 'bg-white border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50'
+                                    }`}
                                   >
-                                    {expandedDesc[item.id] ? 'Recolher descrição' : 'Ver descrição completa'}
+                                    {copiedId === item.id ? (
+                                      <Check className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
                                   </button>
-                                )}
+                                  <a
+                                    href={gerarUrlBuscaWeb(item.descricao_edital)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Buscar item diretamente no Google"
+                                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition"
+                                  >
+                                    <Search className="w-3.5 h-3.5" />
+                                  </a>
+                                </div>
                               </div>
-                              <div className="flex items-center gap-1 flex-shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => copiarTexto(item.id, item.descricao_edital)}
-                                  title="Copiar descrição completa para buscar na web"
-                                  className={`p-1.5 rounded-lg border transition ${
-                                    copiedId === item.id
-                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                                      : 'bg-white border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50'
-                                  }`}
-                                >
-                                  {copiedId === item.id ? (
-                                    <Check className="w-3.5 h-3.5" />
+                              {editavel ? (
+                                <input
+                                  type="text"
+                                  placeholder="Marca / Modelo ofertado..."
+                                  value={item.marca_ofertada}
+                                  onChange={(e) => handleUpdateCampo(item.id, 'marca_ofertada', e.target.value)}
+                                  className="mt-1.5 w-full px-2 py-1 border border-slate-200 rounded text-[11px] bg-white focus:border-blue-500 outline-none"
+                                />
+                              ) : (
+                                item.marca_ofertada && (
+                                  <span className="block text-[10px] text-blue-700 font-semibold mt-1">
+                                    Marca: {item.marca_ofertada}
+                                  </span>
+                                )
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {item.quantidade}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                              {item.valor_referencia_unitario > 0 ? formatarBRL(item.valor_referencia_unitario) : 'Sigiloso'}
+                            </td>
+                            <td className="py-3 px-3">
+                              {editavel ? (
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={item.custo_unitario}
+                                  onChange={(e) => handleUpdateCampo(item.id, 'custo_unitario', Number(e.target.value))}
+                                  className="w-24 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+                                />
+                              ) : (
+                                <span className="font-mono">{formatarBRL(item.custo_unitario)}</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              {editavel ? (
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  value={item.frete_unitario}
+                                  onChange={(e) => handleUpdateCampo(item.id, 'frete_unitario', Number(e.target.value))}
+                                  className="w-20 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+                                />
+                              ) : (
+                                <span className="font-mono">{formatarBRL(item.frete_unitario)}</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              {editavel ? (
+                                <input
+                                  type="number"
+                                  step="0.25"
+                                  min="0"
+                                  max="50"
+                                  value={item.impostos_percentual}
+                                  onChange={(e) => handleUpdateCampo(item.id, 'impostos_percentual', Number(e.target.value))}
+                                  className="w-16 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+                                />
+                              ) : (
+                                <span className="font-mono">{item.impostos_percentual}%</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              {editavel ? (
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="0"
+                                  max="70"
+                                  value={item.margem_lucro_percentual}
+                                  onChange={(e) =>
+                                    handleUpdateCampo(item.id, 'margem_lucro_percentual', Number(e.target.value))
+                                  }
+                                  className="w-16 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+                                />
+                              ) : (
+                                <span className="font-mono font-bold text-emerald-600">{item.margem_lucro_percentual}%</span>
+                              )}
+                            </td>
+                            <td
+                              className={`py-3 px-3 font-mono font-bold whitespace-nowrap ${
+                                acimaRef ? 'text-rose-700' : 'text-blue-900'
+                              }`}
+                            >
+                              {formatarBRL(calc.valorUnitarioFinal)}
+                              {acimaRef && <span className="block text-[9px] text-rose-600">Acima ref.</span>}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-amber-700 font-semibold whitespace-nowrap">
+                              {formatarBRL(calc.lanceMinimoSugerido)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap">
+                              {formatarBRL(calc.valorTotalFinal)}
+                            </td>
+                          </tr>
+
+                          {/* Painel Expansível do Agente Orçamentista (Top 3 Cotações + Auditor Técnico) */}
+                          {cotacaoItem && painelAberto && (
+                            <tr key={`${item.id}-cotacoes`} className="bg-indigo-50/40">
+                              <td colSpan={11} className="p-4 border-t border-indigo-200/70">
+                                <div className="space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                                        <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                                        Agente Orçamentista — Item #{item.numero_item} ({cotacaoItem.totalCandidatosAnalisados} ofertas auditadas)
+                                      </span>
+                                      <span className="text-[10px] font-mono bg-white px-2 py-0.5 rounded border border-indigo-200 text-indigo-700">
+                                        Busca: "{cotacaoItem.requisitosEdital.termosBusca}"
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCotarItem(item.id)}
+                                        disabled={isCotando}
+                                        className="text-[11px] font-semibold text-indigo-700 hover:underline inline-flex items-center gap-1"
+                                      >
+                                        <RefreshCw className={`w-3 h-3 ${isCotando ? 'animate-spin' : ''}`} />
+                                        Reexecutar busca
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPainelCotacaoAberto((prev) => ({ ...prev, [item.id]: false }))
+                                        }
+                                        className="text-slate-400 hover:text-slate-700 p-1"
+                                      >
+                                        <X className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Requisitos Técnicos Extraídos do Edital */}
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                    <span className="font-bold text-slate-600 uppercase">Requisitos do Edital:</span>
+                                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 font-mono">
+                                      UN: {cotacaoItem.requisitosEdital.unidade}
+                                    </span>
+                                    {cotacaoItem.requisitosEdital.qtdEmbalagem && (
+                                      <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 font-bold">
+                                        Kit/Emb.: {cotacaoItem.requisitosEdital.qtdEmbalagem} un/peças
+                                      </span>
+                                    )}
+                                    {cotacaoItem.requisitosEdital.medidas.map((m, i) => (
+                                      <span key={`m-${i}`} className="px-2 py-0.5 rounded bg-blue-100 text-blue-900 font-semibold">
+                                        Medida: {m}
+                                      </span>
+                                    ))}
+                                    {cotacaoItem.requisitosEdital.pesos.map((p, i) => (
+                                      <span key={`p-${i}`} className="px-2 py-0.5 rounded bg-purple-100 text-purple-900 font-semibold">
+                                        Peso/Cap.: {p}
+                                      </span>
+                                    ))}
+                                    {cotacaoItem.requisitosEdital.densidades.map((d, i) => (
+                                      <span key={`d-${i}`} className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-semibold">
+                                        Spec: {d}
+                                      </span>
+                                    ))}
+                                    {cotacaoItem.requisitosEdital.materiais.map((mat, i) => (
+                                      <span key={`mat-${i}`} className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-semibold">
+                                        Material: {mat}
+                                      </span>
+                                    ))}
+                                  </div>
+
+                                  {/* Cards Top 3 Cotações */}
+                                  {cotacaoItem.top3.length === 0 ? (
+                                    <div className="p-3 bg-white border border-slate-200 rounded-lg text-xs text-slate-500 flex items-center justify-between gap-3">
+                                      <span>
+                                        Nenhuma cotação com aderência mínima encontrada no PNCP/Catálogo para "{cotacaoItem.requisitosEdital.termosBusca}". Use a lupa para cotar direto no Google.
+                                      </span>
+                                      <a
+                                        href={gerarUrlBuscaWeb(item.descricao_edital)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-semibold flex-shrink-0"
+                                      >
+                                        <Search className="w-3.5 h-3.5" />
+                                        Buscar no Google
+                                      </a>
+                                    </div>
                                   ) : (
-                                    <Copy className="w-3.5 h-3.5" />
+                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                                      {cotacaoItem.top3.map((cot, idx) => {
+                                        const isConforme = cot.semaforo === 'CONFORME';
+                                        const isRevisar = cot.semaforo === 'REVISAR';
+                                        return (
+                                          <div
+                                            key={cot.id}
+                                            className={`bg-white rounded-xl border p-3.5 space-y-2.5 flex flex-col justify-between shadow-sm ${
+                                              isConforme
+                                                ? 'border-emerald-300'
+                                                : isRevisar
+                                                ? 'border-amber-300'
+                                                : 'border-rose-300'
+                                            }`}
+                                          >
+                                            <div className="space-y-2">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[10px] font-bold text-slate-400">
+                                                  #{idx + 1} &bull; {cot.fonteLabel}
+                                                </span>
+                                                <span
+                                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                    isConforme
+                                                      ? 'bg-emerald-100 text-emerald-800'
+                                                      : isRevisar
+                                                      ? 'bg-amber-100 text-amber-800'
+                                                      : 'bg-rose-100 text-rose-800'
+                                                  }`}
+                                                >
+                                                  {isConforme ? (
+                                                    <ShieldCheck className="w-3 h-3" />
+                                                  ) : isRevisar ? (
+                                                    <AlertTriangle className="w-3 h-3" />
+                                                  ) : (
+                                                    <XCircle className="w-3 h-3" />
+                                                  )}
+                                                  {cot.semaforo} ({cot.scoreConformidade}%)
+                                                </span>
+                                              </div>
+
+                                              <p className="text-[11px] font-medium text-slate-800 line-clamp-2" title={cot.titulo}>
+                                                {cot.titulo}
+                                              </p>
+
+                                              <div className="flex items-baseline justify-between pt-1 border-t border-slate-100">
+                                                <div>
+                                                  <span className="text-[10px] text-slate-400 block">Preço Encontrado</span>
+                                                  <span className="text-base font-mono font-extrabold text-slate-900">
+                                                    {formatarBRL(cot.precoUnitario)}
+                                                  </span>
+                                                  <span className="text-[10px] text-slate-400 ml-1">/ {cot.unidade}</span>
+                                                </div>
+                                                {cot.dataReferencia && (
+                                                  <span className="text-[10px] text-slate-400 font-mono">
+                                                    {cot.dataReferencia}
+                                                  </span>
+                                                )}
+                                              </div>
+
+                                              <p className="text-[10px] text-slate-500 truncate" title={cot.fornecedor}>
+                                                <strong>Fornecedor/Órgão:</strong> {cot.fornecedor}
+                                              </p>
+
+                                              {/* Checklist de Conformidade */}
+                                              <div className="space-y-1 text-[10px]">
+                                                {cot.requisitosAtendidos.map((ok, i) => (
+                                                  <div key={`ok-${i}`} className="text-emerald-700 flex items-start gap-1">
+                                                    <Check className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                                                    <span>{ok}</span>
+                                                  </div>
+                                                ))}
+                                                {cot.alertasPendencias.map((al, i) => (
+                                                  <div
+                                                    key={`al-${i}`}
+                                                    className={`flex items-start gap-1 ${
+                                                      al.includes('ALERTA CRÍTICO') ? 'text-rose-700 font-bold' : 'text-amber-700'
+                                                    }`}
+                                                  >
+                                                    <AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                                                    <span>{al}</span>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            </div>
+
+                                            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                                              {cot.link ? (
+                                                <a
+                                                  href={cot.link}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline"
+                                                >
+                                                  <ExternalLink className="w-3 h-3" />
+                                                  Ver Prova PNCP
+                                                </a>
+                                              ) : (
+                                                <span className="text-[10px] text-slate-400">Catálogo interno</span>
+                                              )}
+
+                                              <button
+                                                type="button"
+                                                onClick={() => handleAplicarCotacao(item.id, cot)}
+                                                disabled={!editavel}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold transition disabled:opacity-40"
+                                              >
+                                                <CheckCircle2 className="w-3 h-3" />
+                                                Aplicar Custo
+                                              </button>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
                                   )}
-                                </button>
-                                <a
-                                  href={gerarUrlBuscaWeb(item.descricao_edital)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Buscar item diretamente no Google"
-                                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-blue-600 hover:border-blue-300 hover:bg-blue-50 transition"
-                                >
-                                  <Search className="w-3.5 h-3.5" />
-                                </a>
-                              </div>
-                            </div>
-                            {editavel ? (
-                              <input
-                                type="text"
-                                placeholder="Marca / Modelo ofertado..."
-                                value={item.marca_ofertada}
-                                onChange={(e) => handleUpdateCampo(item.id, 'marca_ofertada', e.target.value)}
-                                className="mt-1.5 w-full px-2 py-1 border border-slate-200 rounded text-[11px] bg-white focus:border-blue-500 outline-none"
-                              />
-                            ) : (
-                              item.marca_ofertada && (
-                                <span className="block text-[10px] text-blue-700 font-semibold mt-1">
-                                  Marca: {item.marca_ofertada}
-                                </span>
-                              )
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-center font-mono font-bold text-slate-900 whitespace-nowrap">
-                            {item.quantidade}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
-                            {item.valor_referencia_unitario > 0 ? formatarBRL(item.valor_referencia_unitario) : 'Sigiloso'}
-                          </td>
-                          <td className="py-3 px-3">
-                            {editavel ? (
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={item.custo_unitario}
-                                onChange={(e) => handleUpdateCampo(item.id, 'custo_unitario', Number(e.target.value))}
-                                className="w-24 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
-                              />
-                            ) : (
-                              <span className="font-mono">{formatarBRL(item.custo_unitario)}</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            {editavel ? (
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={item.frete_unitario}
-                                onChange={(e) => handleUpdateCampo(item.id, 'frete_unitario', Number(e.target.value))}
-                                className="w-20 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
-                              />
-                            ) : (
-                              <span className="font-mono">{formatarBRL(item.frete_unitario)}</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            {editavel ? (
-                              <input
-                                type="number"
-                                step="0.25"
-                                min="0"
-                                max="50"
-                                value={item.impostos_percentual}
-                                onChange={(e) => handleUpdateCampo(item.id, 'impostos_percentual', Number(e.target.value))}
-                                className="w-16 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
-                              />
-                            ) : (
-                              <span className="font-mono">{item.impostos_percentual}%</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            {editavel ? (
-                              <input
-                                type="number"
-                                step="0.5"
-                                min="0"
-                                max="70"
-                                value={item.margem_lucro_percentual}
-                                onChange={(e) =>
-                                  handleUpdateCampo(item.id, 'margem_lucro_percentual', Number(e.target.value))
-                                }
-                                className="w-16 px-2 py-1 border border-slate-300 rounded font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
-                              />
-                            ) : (
-                              <span className="font-mono font-bold text-emerald-600">{item.margem_lucro_percentual}%</span>
-                            )}
-                          </td>
-                          <td
-                            className={`py-3 px-3 font-mono font-bold whitespace-nowrap ${
-                              acimaRef ? 'text-rose-700' : 'text-blue-900'
-                            }`}
-                          >
-                            {formatarBRL(calc.valorUnitarioFinal)}
-                            {acimaRef && <span className="block text-[9px] text-rose-600">Acima ref.</span>}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-amber-700 font-semibold whitespace-nowrap">
-                            {formatarBRL(calc.lanceMinimoSugerido)}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap">
-                            {formatarBRL(calc.valorTotalFinal)}
-                          </td>
-                        </tr>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </>
                       );
                     })}
                   </tbody>

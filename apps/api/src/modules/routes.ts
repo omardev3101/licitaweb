@@ -4,6 +4,8 @@ import { registrarAuditLog } from './audit-log.service.js';
 import { calcularPrecoVendaPublica, EmpresaSchema } from '@licitaweb/shared';
 import { executarCacadorPNCP } from '../agents/cacador.agent.js';
 import { obterOuCriarPropostaDaLicitacao } from './precificacao.service.js';
+import { cotarItemProposta } from '../agents/orcamentista.agent.js';
+import { gerarPropostaComercialPdf } from './proposta-pdf.service.js';
 import {
   consultarCnpjReceitaFederal,
   sincronizarFiltroRadarPorCnaes,
@@ -810,6 +812,80 @@ export function registerRoutes(app: FastifyInstance) {
 
       return { success: true, data: atualizada };
     } catch (err: any) {
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  // AGENTE ORÇAMENTISTA: COTAÇÃO TOP 3 + AUDITOR DE CONFORMIDADE TÉCNICA POR ITEM
+  app.post('/api/precificacao/itens/:itemId/cotar', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { itemId } = request.params as { itemId: string };
+    try {
+      const resultado = await cotarItemProposta(empresaId, itemId);
+      if (!resultado) {
+        return reply.status(404).send({ success: false, error: 'Item de proposta não encontrado.' });
+      }
+      return { success: true, data: resultado };
+    } catch (err: any) {
+      app.log.error(err, '[POST /api/precificacao/itens/:itemId/cotar] Erro ao cotar item');
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  // AGENTE ORÇAMENTISTA EM LOTE (COTA OS PRIMEIROS N ITENS DA PROPOSTA)
+  app.post('/api/precificacao/propostas/:id/cotar-lote', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as { itemIds?: string[]; limite?: number };
+
+    try {
+      const proposta = await prisma.proposta.findFirst({
+        where: { id, empresa_id: empresaId, deleted_at: null },
+        include: {
+          itens: {
+            include: { licitacao_item: true },
+            orderBy: { licitacao_item: { numero_item: 'asc' } },
+          },
+        },
+      });
+      if (!proposta) {
+        return reply.status(404).send({ success: false, error: 'Proposta não encontrada.' });
+      }
+
+      const limite = Math.max(1, Math.min(Number(body.limite || 5), 10));
+      const alvos =
+        Array.isArray(body.itemIds) && body.itemIds.length > 0
+          ? proposta.itens.filter((i) => body.itemIds!.includes(i.id)).slice(0, limite)
+          : proposta.itens.slice(0, limite);
+
+      const resultados = await Promise.all(alvos.map((it) => cotarItemProposta(empresaId, it.id)));
+      return {
+        success: true,
+        totalCotados: resultados.filter(Boolean).length,
+        data: resultados.filter(Boolean),
+      };
+    } catch (err: any) {
+      app.log.error(err, '[POST /api/precificacao/propostas/:id/cotar-lote] Erro na cotação em lote');
+      return reply.status(500).send({ success: false, error: err.message });
+    }
+  });
+
+  // GERADOR OFICIAL DE PROPOSTA COMERCIAL EM PDF (TIMBRADA COM DADOS DA EMPRESA)
+  app.get('/api/precificacao/propostas/:id/pdf', async (request: FastifyRequest, reply: FastifyReply) => {
+    const empresaId = (request as any).empresaId;
+    const { id } = request.params as { id: string };
+    try {
+      const pdf = await gerarPropostaComercialPdf(empresaId, id);
+      if (!pdf) {
+        return reply.status(404).send({ success: false, error: 'Proposta não encontrada.' });
+      }
+
+      reply.header('Content-Type', 'application/pdf');
+      reply.header('Content-Disposition', `attachment; filename="${pdf.filename}"`);
+      reply.header('X-Proposta-SHA256', pdf.sha256);
+      return reply.send(pdf.buffer);
+    } catch (err: any) {
+      app.log.error(err, '[GET /api/precificacao/propostas/:id/pdf] Erro ao gerar PDF');
       return reply.status(500).send({ success: false, error: err.message });
     }
   });
