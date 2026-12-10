@@ -420,6 +420,7 @@ model PropostaItem {
   valor_unitario_final    Decimal       @default(0) @db.Decimal(15, 4)
   valor_total_final       Decimal       @default(0) @db.Decimal(15, 2)
   valor_minimo_disputa    Decimal?      @db.Decimal(15, 4)
+  cotacoes_json           Json?
   created_at              DateTime      @default(now()) @db.Timestamptz(6)
   updated_at              DateTime      @default(now()) @db.Timestamptz(6)
   proposta                Proposta      @relation(fields: [proposta_id], references: [id], onDelete: Cascade)

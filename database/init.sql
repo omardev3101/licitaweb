@@ -328,6 +328,7 @@ CREATE TABLE proposta_itens (
     valor_unitario_final NUMERIC(15, 4) NOT NULL DEFAULT 0,
     valor_total_final NUMERIC(15, 2) NOT NULL DEFAULT 0,
     valor_minimo_disputa NUMERIC(15, 4),
+    cotacoes_json JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

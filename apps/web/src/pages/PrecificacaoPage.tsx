@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -20,6 +20,9 @@ import {
   AlertTriangle,
   XCircle,
   Loader2,
+  Store,
+  Square,
+  Wand2,
 } from 'lucide-react';
 import { calcularPrecoVendaPublica, formatarBRL } from '@licitaweb/shared';
 import { api } from '../lib/api';
@@ -27,6 +30,7 @@ import { api } from '../lib/api';
 interface RequisitosExtraidosDTO {
   produtoResumo: string;
   termosBusca: string;
+  termosWeb?: string;
   medidas: string[];
   pesos: string[];
   densidades: string[];
@@ -37,10 +41,11 @@ interface RequisitosExtraidosDTO {
 
 interface CotacaoItemDTO {
   id: string;
-  fonte: 'CATALOGO_INTERNO' | 'PNCP_HOMOLOGADO' | 'PNCP_ESTIMADO';
+  fonte: 'CATALOGO_INTERNO' | 'WEB_ECOMMERCE' | 'PNCP_HOMOLOGADO' | 'PNCP_ESTIMADO';
   fonteLabel: string;
   titulo: string;
   fornecedor: string;
+  vendedor?: string;
   marcaSugerida: string | null;
   unidade: string;
   quantidadeRef: number;
@@ -58,7 +63,9 @@ interface ResultadoCotacaoDTO {
   numeroItem: number;
   requisitosEdital: RequisitosExtraidosDTO;
   totalCandidatosAnalisados: number;
+  melhorOpcao?: CotacaoItemDTO | null;
   top3: CotacaoItemDTO[];
+  atualizadoEm?: string;
 }
 
 interface LicitacaoResumoDTO {
@@ -134,10 +141,18 @@ export const PrecificacaoPage = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedDesc, setExpandedDesc] = useState<Record<string, boolean>>({});
 
-  // Agente Orçamentista (Top 3 Cotações por Item + PDF)
+  // Agente Orçamentista (Web + PNCP, Top 3 Cotações por Item + PDF)
   const [cotacoesPorItem, setCotacoesPorItem] = useState<Record<string, ResultadoCotacaoDTO>>({});
   const [cotandoItemId, setCotandoItemId] = useState<string | null>(null);
   const [cotandoLote, setCotandoLote] = useState(false);
+  const [progressoLote, setProgressoLote] = useState<{
+    atual: number;
+    total: number;
+    cotados: number;
+    aplicados: number;
+  } | null>(null);
+  const [autoAplicarMenorPreco, setAutoAplicarMenorPreco] = useState(true);
+  const cancelarLoteRef = useRef(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
   const [painelCotacaoAberto, setPainelCotacaoAberto] = useState<Record<string, boolean>>({});
 
@@ -169,45 +184,128 @@ export const PrecificacaoPage = () => {
     }
   };
 
-  const handleCotarLote = async () => {
+  const handleCotarTodosItens = async (somentePendentes = true) => {
     if (!propostaId || itens.length === 0) return;
+
+    const pendentes = somentePendentes ? itens.filter((i) => !cotacoesPorItem[i.id]) : itens;
+    const alvos = pendentes.length > 0 ? pendentes : itens;
+
+    cancelarLoteRef.current = false;
     setCotandoLote(true);
     setFeedback(null);
+    setProgressoLote({ atual: 0, total: alvos.length, cotados: 0, aplicados: 0 });
+
+    const chunkSize = 5;
+    let acumCotados = 0;
+    let acumAplicados = 0;
+
     try {
       const empresaId = await garantirEmpresaAtiva();
-      // Cota os próximos 5 itens que ainda não possuem cotação carregada
-      const pendentes = itens.filter((i) => !cotacoesPorItem[i.id]).slice(0, 5);
-      const alvos = pendentes.length > 0 ? pendentes : itens.slice(0, 5);
-      const res = await api.post(
-        `/precificacao/propostas/${propostaId}/cotar-lote`,
-        { itemIds: alvos.map((a) => a.id), limite: 5 },
-        {
-          headers: empresaId ? { 'x-empresa-id': empresaId } : undefined,
-          timeout: 90000,
+
+      for (let i = 0; i < alvos.length; i += chunkSize) {
+        if (cancelarLoteRef.current) break;
+        const chunk = alvos.slice(i, i + chunkSize);
+
+        const res = await api.post(
+          `/precificacao/propostas/${propostaId}/cotar-lote`,
+          {
+            itemIds: chunk.map((c) => c.id),
+            limite: chunk.length,
+            aplicarMelhorPreco: autoAplicarMenorPreco,
+          },
+          {
+            headers: empresaId ? { 'x-empresa-id': empresaId } : undefined,
+            timeout: 110000,
+          }
+        );
+
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          const resultadosChunk = res.data.data as ResultadoCotacaoDTO[];
+          const novosMap: Record<string, ResultadoCotacaoDTO> = {};
+          for (const r of resultadosChunk) {
+            novosMap[r.itemId] = r;
+          }
+          setCotacoesPorItem((prev) => ({ ...prev, ...novosMap }));
+
+          if (autoAplicarMenorPreco && editavel) {
+            setItens((prev) =>
+              prev.map((it) => {
+                const cot = novosMap[it.id];
+                const melhor = cot?.melhorOpcao || cot?.top3?.find((t) => t.semaforo !== 'DIVERGENTE');
+                if (!melhor || it.custo_unitario > 0) return it;
+                return {
+                  ...it,
+                  custo_unitario: melhor.precoUnitario,
+                  marca_ofertada: it.marca_ofertada || melhor.marcaSugerida || melhor.fornecedor.slice(0, 90),
+                };
+              })
+            );
+          }
+
+          acumCotados += Number(res.data.totalCotados || resultadosChunk.length);
+          acumAplicados += Number(res.data.custosAplicados || 0);
         }
-      );
-      if (res.data?.success && Array.isArray(res.data.data)) {
-        const novosMap: Record<string, ResultadoCotacaoDTO> = {};
-        const abertos: Record<string, boolean> = {};
-        for (const r of res.data.data as ResultadoCotacaoDTO[]) {
-          novosMap[r.itemId] = r;
-          abertos[r.itemId] = true;
-        }
-        setCotacoesPorItem((prev) => ({ ...prev, ...novosMap }));
-        setPainelCotacaoAberto((prev) => ({ ...prev, ...abertos }));
-        setFeedback({
-          tipo: 'success',
-          texto: `Agente Orçamentista concluiu a auditoria de ${res.data.totalCotados} item(ns)! Revise o semáforo técnico e clique em "Aplicar Custo" nas ofertas desejadas.`,
+
+        setProgressoLote({
+          atual: Math.min(i + chunk.length, alvos.length),
+          total: alvos.length,
+          cotados: acumCotados,
+          aplicados: acumAplicados,
         });
       }
+
+      setFeedback({
+        tipo: 'success',
+        texto: cancelarLoteRef.current
+          ? `Cotação interrompida pelo usuário: ${acumCotados} de ${alvos.length} itens pesquisados e salvos no banco.`
+          : `Agente Orçamentista concluiu a pesquisa Web + PNCP de todos os ${acumCotados} itens! ${
+              acumAplicados > 0
+                ? `${acumAplicados} custos de menor preço compatível já aplicados e salvos no PostgreSQL.`
+                : 'Revise os fornecedores/vendedores encontrados e aplique os custos desejados.'
+            }`,
+      });
     } catch (err: any) {
       setFeedback({
         tipo: 'error',
-        texto: err?.response?.data?.error || 'Erro ao executar cotação em lote.',
+        texto: err?.response?.data?.error || 'Erro ao executar cotação completa dos itens.',
       });
     } finally {
       setCotandoLote(false);
     }
+  };
+
+  const handleAplicarTodosMenoresPrecos = () => {
+    if (!editavel) {
+      setFeedback({
+        tipo: 'error',
+        texto: 'A proposta está trancada. Clique em "Reabrir Edição" para alterar custos.',
+      });
+      return;
+    }
+
+    let aplicados = 0;
+    setItens((prev) =>
+      prev.map((it) => {
+        const res = cotacoesPorItem[it.id];
+        if (!res) return it;
+        const melhor = res.melhorOpcao || res.top3.find((t) => t.semaforo !== 'DIVERGENTE');
+        if (!melhor) return it;
+        aplicados++;
+        return {
+          ...it,
+          custo_unitario: melhor.precoUnitario,
+          marca_ofertada: it.marca_ofertada || melhor.marcaSugerida || melhor.fornecedor.slice(0, 90),
+        };
+      })
+    );
+
+    setFeedback({
+      tipo: aplicados > 0 ? 'success' : 'error',
+      texto:
+        aplicados > 0
+          ? `Menor preço compatível aplicado em ${aplicados} item(ns)! Clique em "Salvar Planilha" para gravar os totais no PostgreSQL.`
+          : 'Nenhum item possui oferta compatível carregada para aplicar.',
+    });
   };
 
   const handleAplicarCotacao = (itemId: string, cot: CotacaoItemDTO) => {
@@ -369,24 +467,32 @@ export const PrecificacaoPage = () => {
           if (prop) {
             setPropostaId(prop.id);
             setStatusAprovacao(prop.status_aprovacao || 'RASCUNHO_IA');
-            const mapeados: ItemPropostaEditavel[] = (prop.itens || []).map((pi: any) => ({
-              id: pi.id,
-              licitacao_item_id: pi.licitacao_item_id,
-              lote: pi.licitacao_item?.numero_lote ? `Lote ${pi.licitacao_item.numero_lote}` : 'Lote 1',
-              numero_item: Number(pi.licitacao_item?.numero_item || 1),
-              catmat: pi.licitacao_item?.codigo_catmat_catser || '—',
-              unidade: pi.licitacao_item?.unidade || 'UN',
-              descricao_edital: pi.descricao_ofertada || pi.licitacao_item?.descricao_edital || '',
-              marca_ofertada: pi.marca_ofertada || '',
-              modelo_ofertado: pi.modelo_ofertado || '',
-              quantidade: Number(pi.quantidade || 1),
-              custo_unitario: Number(pi.custo_unitario || 0),
-              frete_unitario: Number(pi.frete_unitario || 0),
-              impostos_percentual: Number(pi.impostos_percentual || 0),
-              margem_lucro_percentual: Number(pi.margem_lucro_percentual || 15),
-              valor_referencia_unitario: Number(pi.licitacao_item?.valor_unitario_referencia || 0),
-            }));
+            const cotacoesSalvas: Record<string, ResultadoCotacaoDTO> = {};
+            const mapeados: ItemPropostaEditavel[] = (prop.itens || []).map((pi: any) => {
+              if (pi.cotacoes_json && Array.isArray(pi.cotacoes_json.top3)) {
+                cotacoesSalvas[pi.id] = pi.cotacoes_json as ResultadoCotacaoDTO;
+              }
+              return {
+                id: pi.id,
+                licitacao_item_id: pi.licitacao_item_id,
+                lote: pi.licitacao_item?.numero_lote ? `Lote ${pi.licitacao_item.numero_lote}` : 'Lote 1',
+                numero_item: Number(pi.licitacao_item?.numero_item || 1),
+                catmat: pi.licitacao_item?.codigo_catmat_catser || '—',
+                unidade: pi.licitacao_item?.unidade || 'UN',
+                descricao_edital: pi.descricao_ofertada || pi.licitacao_item?.descricao_edital || '',
+                marca_ofertada: pi.marca_ofertada || '',
+                modelo_ofertado: pi.modelo_ofertado || '',
+                quantidade: Number(pi.quantidade || 1),
+                custo_unitario: Number(pi.custo_unitario || 0),
+                frete_unitario: Number(pi.frete_unitario || 0),
+                impostos_percentual: Number(pi.impostos_percentual || 0),
+                margem_lucro_percentual: Number(pi.margem_lucro_percentual || 15),
+                valor_referencia_unitario: Number(pi.licitacao_item?.valor_unitario_referencia || 0),
+              };
+            });
             setItens(mapeados);
+            setCotacoesPorItem(cotacoesSalvas);
+            setPainelCotacaoAberto({});
           }
           if (forcarSync) {
             setFeedback({
@@ -810,18 +916,63 @@ export const PrecificacaoPage = () => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCotarLote}
-                  disabled={cotandoLote || loadingProposta || itens.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition disabled:opacity-50"
-                >
-                  {cotandoLote ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  {cotandoLote ? 'Orçamentista buscando Top 3...' : 'Cotar Próximos 5 Itens (Agente IA)'}
-                </button>
+                {editavel && (
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={autoAplicarMenorPreco}
+                      onChange={(e) => setAutoAplicarMenorPreco(e.target.checked)}
+                      disabled={cotandoLote}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    Auto-preencher menor custo
+                  </label>
+                )}
+
+                {!cotandoLote ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleCotarTodosItens(true)}
+                      disabled={loadingProposta || itens.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition disabled:opacity-50"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {(() => {
+                        const pend = itens.filter((i) => !cotacoesPorItem[i.id]).length;
+                        return pend > 0 && pend < itens.length
+                          ? `Cotar Pendentes (${pend} de ${itens.length})`
+                          : `Cotar Todos os Itens (${itens.length})`;
+                      })()}
+                    </button>
+
+                    {Object.keys(cotacoesPorItem).length > 0 && editavel && (
+                      <button
+                        type="button"
+                        onClick={handleAplicarTodosMenoresPrecos}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                        Aplicar Menores Preços
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelarLoteRef.current = true;
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    Parar ({progressoLote?.atual || 0}/{progressoLote?.total || itens.length})
+                  </button>
+                )}
+
                 <button
                   onClick={() => selectedLicitacaoId && carregarPropostaDaLicitacao(selectedLicitacaoId, true)}
-                  disabled={loadingProposta}
+                  disabled={loadingProposta || cotandoLote}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-semibold transition disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingProposta ? 'animate-spin' : ''}`} />
@@ -829,6 +980,29 @@ export const PrecificacaoPage = () => {
                 </button>
               </div>
             </div>
+
+            {/* Barra de Progresso em Tempo Real para Cotação Completa do Edital */}
+            {progressoLote && cotandoLote && (
+              <div className="px-5 py-3 bg-indigo-50 border-b border-indigo-200 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-indigo-900">
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                    Pesquisando preços Web (lojas/vendedores) + PNCP para todos os itens: {progressoLote.atual} / {progressoLote.total}
+                  </span>
+                  <span className="font-mono">
+                    {Math.round((progressoLote.atual / Math.max(1, progressoLote.total)) * 100)}%
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-indigo-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, Math.round((progressoLote.atual / Math.max(1, progressoLote.total)) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             {loadingProposta ? (
               <div className="p-10 text-center text-xs text-slate-500">
@@ -941,6 +1115,34 @@ export const PrecificacaoPage = () => {
                                   </a>
                                 </div>
                               </div>
+                              {cotacaoItem && (cotacaoItem.melhorOpcao || cotacaoItem.top3[0]) && (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  {(() => {
+                                    const melhor = cotacaoItem.melhorOpcao || cotacaoItem.top3[0];
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setPainelCotacaoAberto((prev) => ({ ...prev, [item.id]: !painelAberto }))
+                                        }
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-medium transition ${
+                                          melhor.semaforo === 'CONFORME'
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                                            : melhor.semaforo === 'REVISAR'
+                                            ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                                            : 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100'
+                                        }`}
+                                      >
+                                        <Store className="w-3 h-3 flex-shrink-0" />
+                                        <span className="truncate max-w-[140px]" title={`${melhor.fornecedor} (${melhor.vendedor || melhor.fonteLabel})`}>
+                                          {melhor.fornecedor}
+                                        </span>
+                                        <span className="font-mono font-bold">&bull; {formatarBRL(melhor.precoUnitario)}</span>
+                                      </button>
+                                    );
+                                  })()}
+                                </div>
+                              )}
                               {editavel ? (
                                 <input
                                   type="text"
@@ -1185,9 +1387,14 @@ export const PrecificacaoPage = () => {
                                                 )}
                                               </div>
 
-                                              <p className="text-[10px] text-slate-500 truncate" title={cot.fornecedor}>
-                                                <strong>Fornecedor/Órgão:</strong> {cot.fornecedor}
-                                              </p>
+                                              <div className="space-y-0.5 text-[10px] text-slate-600 bg-slate-50 px-2 py-1.5 rounded-lg border border-slate-100">
+                                                <p className="truncate" title={cot.fornecedor}>
+                                                  <strong>Fornecedor:</strong> {cot.fornecedor}
+                                                </p>
+                                                <p className="truncate text-slate-500" title={cot.vendedor || cot.fonteLabel}>
+                                                  <strong>Vendedor / Canal:</strong> {cot.vendedor || cot.fonteLabel}
+                                                </p>
+                                              </div>
 
                                               {/* Checklist de Conformidade */}
                                               <div className="space-y-1 text-[10px]">
@@ -1220,7 +1427,7 @@ export const PrecificacaoPage = () => {
                                                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline"
                                                 >
                                                   <ExternalLink className="w-3 h-3" />
-                                                  Ver Prova PNCP
+                                                  {cot.fonte === 'WEB_ECOMMERCE' ? 'Abrir Loja / Oferta' : 'Ver Prova PNCP'}
                                                 </a>
                                               ) : (
                                                 <span className="text-[10px] text-slate-400">Catálogo interno</span>
