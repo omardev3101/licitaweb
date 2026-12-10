@@ -39,7 +39,8 @@ pm2 restart licitaweb-api --update-env || pm2 start apps/api/dist/server.js --na
 pm2 save
 '@
 
-($remoteCmd -replace "`r`n", "`n") | & $sshPath -F NUL -i $sshKey -o BatchMode=yes "${vpsUser}@${vpsIP}" "bash -s"
+$b64Cmd = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($remoteCmd -replace "`r`n", "`n") + "`n"))
+& $sshPath -F NUL -i $sshKey -o BatchMode=yes "${vpsUser}@${vpsIP}" "echo $b64Cmd | base64 -d | bash"
 
 if ($LASTEXITCODE -ne 0) {
     throw "Falha no deploy remoto via SSH (exit code $LASTEXITCODE)."
