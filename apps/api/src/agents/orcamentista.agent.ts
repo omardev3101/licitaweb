@@ -273,8 +273,10 @@ async function fetchJsonSafe(url: string, timeoutMs = 10000): Promise<any | null
     const res = await fetch(url, {
       signal: controller.signal,
       headers: {
-        Accept: 'application/json',
-        'User-Agent': 'LicitaWeb-ERP-Orcamentista/1.0',
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
       },
     });
     if (!res.ok) return null;
@@ -340,9 +342,24 @@ export async function cotarItemProposta(empresaId: string, propostaItemId: strin
   }
 
   // FONTE 2: Busca Oficial no PNCP (Editais similares + Resultados Homologados com fornecedor vencedor)
-  const queryUrl = `https://pncp.gov.br/api/search/?q=${encodeURIComponent(reqEdital.termosBusca)}&tipos_documento=edital&pagina=1&tam_pagina=8`;
-  const searchJson = await fetchJsonSafe(queryUrl, 10000);
-  const pncpDocs = Array.isArray(searchJson?.items) ? searchJson.items : [];
+  const buildPncpUrl = (q: string) =>
+    `https://pncp.gov.br/api/search/?q=${encodeURIComponent(q)}&tipos_documento=edital&ordenacao=-data&pagina=1&tam_pagina=8`;
+
+  let searchJson = await fetchJsonSafe(buildPncpUrl(reqEdital.termosBusca), 10000);
+  let pncpDocs = Array.isArray(searchJson?.items) ? searchJson.items : [];
+
+  // Fallback progressivo: se a busca exata com todas as palavras retornar vazio, tenta com os 2 primeiros termos principais
+  if (pncpDocs.length === 0) {
+    const palavras = reqEdital.termosBusca.split(/\s+/).filter(Boolean);
+    if (palavras.length > 2) {
+      searchJson = await fetchJsonSafe(buildPncpUrl(palavras.slice(0, 2).join(' ')), 10000);
+      pncpDocs = Array.isArray(searchJson?.items) ? searchJson.items : [];
+    }
+    if (pncpDocs.length === 0 && palavras.length > 1) {
+      searchJson = await fetchJsonSafe(buildPncpUrl(palavras[0]), 10000);
+      pncpDocs = Array.isArray(searchJson?.items) ? searchJson.items : [];
+    }
+  }
 
   // Evita trazer o próprio edital que estamos cotando
   const controleProprio = propItem.proposta.licitacao.id_externo_portal || '';
